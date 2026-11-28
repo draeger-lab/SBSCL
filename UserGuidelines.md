@@ -77,13 +77,22 @@ FluxBalanceAnalysis solver = new FluxBalanceAnalysis(document);
 boolean solvedStatus = solver.solve();
 ```
 
-- After solving the FBA problem the simulation results can be accessed via.  
+- After solving the FBA problem the simulation results can be accessed via.
 ```java
-if(solvedStatus == true) {
-  solver.getObjectiveValue()  // provides the objective value of the active objective function
-  solver.getSolution()        // provides the results in the form of HashMap with keys as the ids and values as their corresponding fluxes
+if (solvedStatus) {
+    System.out.println(solver.getObjectiveValue());
+    System.out.println(solver.getSolution());
 }
 ```
+
+Flux Balance Analysis uses OptSolvX with Apache Commons Math as the default
+LP solver backend. Alternatively, ojAlgo can be selected by setting
+the JVM system property `-Doptsolvx.solver=ojalgo`.
+
+No external native LP solver installation is required.
+
+For further configuration options, see
+[Using OptSolvX in SBSCL](README.md#using-optsolvx-lp-in-sbscl).
 
 For complete code on how to simulate the fbc model, please refer to the [FBAExample](https://github.com/draeger-lab/SBSCL/blob/master/src/main/java/org/simulator/examples/FBAExample.java) in the repository.
 
