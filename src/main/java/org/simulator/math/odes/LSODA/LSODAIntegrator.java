@@ -1263,8 +1263,10 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
         if (job == 0) {
             for (k = 1; k <= n; k++) {
                 t = ddot(k-1, a[k], b, 1, 1);
-                if (Math.abs(a[k][k]) < 1e-12) {
-                    throw new IllegalArgumentException("[dgesl] Matrix is singular or nearly singular at index " + k);
+                // Same criterion as dgefa (exact zero pivot). liblsoda's dgesl has no cutoff;
+                // previous cutoff 1e-12 aborted otherwise solvable models.
+                if (a[k][k] == 0d) {
+                    throw new IllegalArgumentException("[dgesl] Matrix is singular at index " + k);
                 }
                 b[k] = (b[k] - t) / a[k][k];
             }
