@@ -9,7 +9,7 @@
 ![Code Size](https://img.shields.io/github/languages/code-size/draeger-lab/SBSCL.svg?style=plastic)
 ![Downloads of all releases](https://img.shields.io/github/downloads/draeger-lab/SBSCL/total.svg?style=plastic)
 
-*Authors*: [Ayush Baranwal](https://github.com/baranwalayush), [Arthur Neumann](https://github.com/NeumannArthur), [Taichi Araki](https://github.com/TlexCypher), [Hemil Panchiwala](https://github.com/hemilpanchiwala), [Shalin Shah](https://github.com/shalinshah1993), [Matthias König](https://github.com/matthiaskoenig), [Akira Funahashi](https://github.com/funasoul), and [Andreas Dräger](https://github.com/draeger)
+*Authors*: [Ayush Baranwal](https://github.com/baranwalayush), [Michael Gaas](https://github.com/xts-Michi), [Arthur Neumann](https://github.com/NeumannArthur), [Taichi Araki](https://github.com/TlexCypher), [Hemil Panchiwala](https://github.com/hemilpanchiwala), [Shalin Shah](https://github.com/shalinshah1993), [Matthias König](https://github.com/matthiaskoenig), [Akira Funahashi](https://github.com/funasoul), and [Andreas Dräger](https://github.com/draeger)
 
 *Contributors to predecessor projects:* [Roland Keller](https://github.com/RolandKeller5), [Alexander Dörr](https://github.com/a-doerr), [Richard Adams](https://github.com/otter606), Philip Stevens, Marcel Kronfeld, Sandra Saliger, Simon Schäfer, Dieudonné Motsou Wouamba, Hannes Borch, Nicolas Le Novère, Max Zwiessele
 
@@ -43,7 +43,7 @@ Bio-Informatics, Libraries, Simulations
 - SBML models with comp extensions
 - Simulation Experiment Description Markup Language (L1V3)
 - COMBINE archive and OMEX format
-- All models from [SBML Test Suite](https://github.com/sbmlteam/sbml-test-suite/tree/master/cases/semantic) and [BiGG models](https://github.com/matthiaskoenig/bigg-models-fba)
+- Tested against models from the [SBML Test Suite](https://github.com/sbmlteam/sbml-test-suite/tree/master/cases/semantic) and [BiGG models](https://github.com/matthiaskoenig/bigg-models-fba)
 - All models from [Stochastic Test Suite](https://github.com/sbmlteam/sbml-test-suite/tree/master/cases/stochastic)
 
 ## Getting started
@@ -87,32 +87,70 @@ Further examples can be found directly within this repository in the [Examples P
 * How to run a [stochastic simulation](https://github.com/draeger-lab/SBSCL/blob/master/src/main/java/fern/Start.java)
 
 
+
 ## Using OptSolvX (LP) in SBSCL
 
-SBSCL integrates the OptSolvX linear programming abstraction layer [OptSolvX Repo](https://github.com/draeger-lab/OptSolvX).
+SBSCL integrates [OptSolvX](https://github.com/draeger-lab/OptSolvX),
+a Java library for solving linear programming (LP) problems using
+interchangeable solver backends.
 
-### OptSolvX dependency (temporary)
+Flux Balance Analysis (FBA) in SBSCL uses OptSolvX by default,
+replacing the former SCPSolver/GLPK implementation.
 
-OptSolvX is not yet available on Maven Central and must be installed locally.
+### OptSolvX dependency
 
-To build SBSCL with OptSolvX support:
-1. Build OptSolvX locally in the **OptSolvX repo**:
-   ```bash 
-   mvn -P compat8 -DskipTests clean package
-   ```
-2. Activate the profile in the SBSCL repo:
-    ```bash 
-   mvn -DskipTests clean package
-    ```
-3. SBSCL resolves `org.optsolvx:optsolvx:0.1.0-SNAPSHOT:jar:jdk8` from the local Maven repository.
+OptSolvX is currently bundled in the project's internal Maven
+repository under `src/lib/maven`.
+
+No separate installation of OptSolvX or native LP solver is required
+when building SBSCL from this repository.
+
+Build SBSCL using Java 17 or newer:
+
+```bash
+mvn package
+```
+
+The bundled OptSolvX artifact uses the `jdk8` classifier and is
+compatible with the Java 17 baseline of SBSCL.
+
+Further information about the bundled artifact, its source version,
+validation results, and known limitations can be found in the
+[OptSolvX dependency documentation](src/lib/maven/org/optsolvx/optsolvx/README.md).
+
+### Solver selection
+
+The following LP solver backends are available:
+
+| Backend | Configuration name |
+|---|---|
+| Apache Commons Math | `commons-math` (default) |
+| ojAlgo | `ojalgo` |
+
+The backend can be selected using a JVM system property:
+
+```bash
+-Doptsolvx.solver=commons-math
+```
+
+or:
+
+```bash
+-Doptsolvx.solver=ojalgo
+```
+
+Alternatively, set the environment variable `OPTSOLVX_SOLVER`
+to the desired backend name.
+
+An explicit unknown solver name results in an
+`IllegalArgumentException`.
 
 ### Run the OptSolvX demo
 
-* In your IDE, run: `org.simulator.optsolvx.OptSolvXDemo`.
-* The demo builds a tiny LP and solves it via OptSolvX (backend selectable via `-Doptsolvx.solver=commons-math|ojalgo`).
-* Make sure the OptSolvX **jdk8** artifact is on the classpath (declared in SBSCL’s `pom.xml`).
+Run `org.simulator.optsolvx.OptSolvXDemo` from your IDE.
 
-*Note:* FBA in SBSCL now uses OptSolvX by default.
+The demo constructs and solves a small linear programming problem
+using the configured backend.
 
 ### Enable debug logs
 
@@ -121,22 +159,34 @@ Create the adapter with `debug = true`:
 ```java
 LPSolverAdapter backend =
         OptSolvXConfig.resolve(lpModel, System.getProperty("optsolvx.solver"));
+
 LPSolverAdapter solver =
         new OptSolvXSolverAdapter(backend, true);
 ```
 
-**Solver selection behavior**
+### SBML/FBC to LP bridge
 
-* You can pick a backend via `-Doptsolvx.solver=ojalgo` or env `OPTSOLVX_SOLVER=ojalgo`.
-* If an explicit solver name is provided and unknown, OptSolvX fails fast with an
-`IllegalArgumentException`.  
-* If no solver is specified, `commons-math` is used as the default backend.
+`FbaToOptSolvX` translates SBML models using FBC versions 1 and 2
+into linear programming problems:
 
-#### SBML/FBC → LP bridge (initial)
+- Reactions are represented as LP variables.
+- Flux bounds define the variable bounds.
+- Stoichiometric mass balances define equality constraints (S·v = 0).
+- The active FBC objective defines the optimization direction
+  and objective coefficients.
 
-`FbaToOptSolvX` implements a minimal SBML/FBC → LP mapping used by FBA.
-Advanced SBML features are intentionally out of scope.
+The resulting LP model can be solved using any supported OptSolvX
+backend without changing the SBML/FBC translation.
 
+### Validation
+
+The OptSolvX integration is tested using unit tests, the official
+SBML FBC Test Suite, and genome-scale metabolic models from BiGG.
+
+Both supported backends pass all 65 applicable SBML FBC test
+cases and version combinations. Known limitations for larger
+metabolic models are documented in the bundled dependency
+documentation.
 
 ### Comparison to Similar Libraries
 
