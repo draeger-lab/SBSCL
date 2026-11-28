@@ -311,6 +311,11 @@ FastProcessDESystem, RichDESystem, PropertyChangeListener {
   protected boolean noDerivatives;
 
   /**
+   * Whether any of the model's math uses rateOf, which reads {@link #getChangeRate()}.
+   */
+  protected boolean containsRateOf = false;
+
+  /**
    * Array that shows whether a division by the compartment size is necessary after computation of
    * the derivatives.
    */
@@ -1948,6 +1953,15 @@ FastProcessDESystem, RichDESystem, PropertyChangeListener {
   @Override
   public void setFastProcessComputation(boolean isProcessing) {
     isProcessingFastReactions = isProcessing;
+  }
+
+  /**
+   * Marks the model as using rateOf (set while its math is compiled).
+   *
+   * @param containsRateOf
+   */
+  public void setContainsRateOf(boolean containsRateOf) {
+    this.containsRateOf = containsRateOf;
   }
 
   /**
