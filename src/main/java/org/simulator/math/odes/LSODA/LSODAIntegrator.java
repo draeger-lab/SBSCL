@@ -1,6 +1,7 @@
 package org.simulator.math.odes.LSODA;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.apache.commons.math.ode.DerivativeException;
@@ -12,6 +13,7 @@ import org.simulator.math.odes.DESystem;
 import org.simulator.math.odes.EventDESystem;
 import org.simulator.math.odes.FastProcessDESystem;
 import org.simulator.math.odes.exception.*;
+import org.simulator.sbml.EquationSystem;
 
 public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
 
@@ -111,6 +113,28 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
     }
 
     /**
+     * Marks the state entries of an SBML model that are declared constant.  
+     * Their Jacobian columns are exactly zero, so {@link #prja} skips them.
+     * Perturbing them instead can flip a discontinuity (e.g. a piecewise on a constant switch)
+     * and, through pivoting, leave round-off in a value that must stay exact.
+     *
+     * @param DES the system to integrate
+     * @return the flags, or {@code null} if the system does not say which entries are constant
+     */
+    private static boolean[] constantComponents(DESystem DES) {
+        if (!(DES instanceof EquationSystem)) {
+            return null;
+        }
+        Map<String, Boolean> constant = ((EquationSystem) DES).getConstantHash();
+        String[] ids = DES.getIdentifiers();
+        boolean[] flags = new boolean[ids.length + 1];
+        for (int i = 0; i < ids.length; i++) {
+            flags[i + 1] = Boolean.TRUE.equals(constant.get(ids[i]));
+        }
+        return flags;
+    }
+
+    /**
      * LSODAIntegrator constructor
      * @param relTol Relative Tolerance
      * @param absTol Absolute Tolerance
@@ -178,6 +202,7 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
 
         if (!canContinue) {
           this.prepare(DES, 1e-16d, getStepSize(), 1, 4, 1, 10000);
+          ctx.setConstantComponents(constantComponents(DES));
         }
         opt.setItask(4);
         opt.setHmax(stepSize);
@@ -316,6 +341,11 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
             else {
                 canContinue = false;
                 if(flag == -4 || flag == -5) {
+                    if (Math.abs(step) <= opt.getHmin()) {
+                        // the window cannot shrink any further, so retrying would repeat the failure forever (BIOMD 2)
+                        throw new DerivativeException("LSODA failed at t = " + t + ": " + (flag == -4
+                            ? "error test" : "corrector convergence") + " failed repeatedly at the minimum step size");
+                    }
                     step = step/5;
                 }
                 if(timeEnd - t - step < opt.getHmin()) {
@@ -1511,7 +1541,18 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
                 r0 = 1d;
             }
             
-            for (j = 1; j <= neq; j++) {  
+            boolean[] constant = ctx.getConstantComponents();
+            int evaluated = 0;
+            for (j = 1; j <= neq; j++) {
+                if (constant != null && constant[j]) {
+                    // a constant never changes: its column is exactly zero
+                    double[][] wm = common.getWm();
+                    for (i = 1; i <= neq; i++) {
+                        wm[i][j] = 0d;
+                    }
+                    continue;
+                }
+                evaluated++;
                 yj = y[j];
                 r = Math.max(common.SQRTETA * Math.abs(yj), r0 / common.getEwt()[j]);
                 y[j] += r;
@@ -1527,7 +1568,7 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
                 y[j] = yj;
             }
             
-            common.setNfe(common.getNfe() + neq);
+            common.setNfe(common.getNfe() + evaluated);   // only non-constant eq's instead of all
             
             common.setPdnorm(fnorm(neq, common.getWm(), common.getEwt()) / Math.abs(hl0));
 
