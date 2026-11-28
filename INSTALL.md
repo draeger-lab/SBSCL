@@ -44,6 +44,20 @@ SBSCL provides a ready-to-use wrapper script:
 
 This script acts as a bridge between SBML Test Runner and the SBSCL simulator.
 
+Before running the wrapper, build SBSCL and generate its Maven runtime classpath from the project root:
+
+```bash
+mvn package
+mvn dependency:build-classpath \
+    -DincludeScope=runtime \
+    -Dmdep.outputFile=target/runtime-classpath.txt
+```
+
+The wrapper uses the compiled SBSCL classes and Maven-managed runtime
+dependencies. No manually installed LP solver libraries are required.
+
+Regenerate the runtime classpath whenever the project dependencies change.
+
 ---
 
 ### 3. Configure a Wrapper in SBML Test Runner
@@ -57,7 +71,7 @@ This script acts as a bridge between SBML Test Runner and the SBSCL simulator.
     - **WrapperPath**: Absolute path to  
     `src/test/scripts/sbml_test_suite_runner_wrapper.sh`
     - **OutputDirectory**: Any directory where simulation results will be stored
-    - **Unsupported Tags**: (optional) e.g. `fbc`, `comp`
+    - **Unsupported Tags**: (optional) specify tags for features not supported by the selected simulator. Do not exclude `fbc` when testing Flux Balance Analysis.
     - **Arguments**: Leave as default
 5. Click **Save**.
 
@@ -98,38 +112,36 @@ For complete guidelines about the SBML Test Runner and wrapper configuration, re
 
 
 ## LP solver
-For running flux balance analysis simulations a LP solver is required. The respective jars have to be made available.
 
-Download the [SCPSolver.jar](https://bitbucket.org/hplanatscher/scpsolver/downloads/SCPSolver.jar) and a solver pack:
-- GLPK Solver Pack: [GLPKSolverPack.jar](https://bitbucket.org/hplanatscher/scpsolver/downloads/GLPKSolverPack.jar) (please note the GPL licensing terms)
-- LPSOLVE Solver Pack: [LPSOLVESolverPack.jar](https://bitbucket.org/hplanatscher/scpsolver/downloads/LPSOLVESolverPack.jar) (please note the LGPL licensing terms)
+SBSCL uses [OptSolvX](https://github.com/draeger-lab/OptSolvX)
+for Flux Balance Analysis (FBA).
 
-After downloading the jars, add them in the library folder according to the `pom.xml`.
+OptSolvX is currently bundled in the project's internal Maven repository
+and is resolved automatically during the Maven build.
 
-Complete guide about SCPSolver can be found at http://scpsolver.org/.
+No separate installation of SCPSolver, GLPK, LPSOLVE, or CPLEX is required
+to run FBA with the supported OptSolvX backends.
 
+### Supported backends
 
-### GLPK
+- Apache Commons Math (default)
+- ojAlgo
 
-```
-sudo apt-get install libglpk-dev
-sudo apt-get install libglpk-java
-```
+Select a backend using the JVM system property `optsolvx.solver`:
 
-File -> Project Structure -> Libraries
-
-/usr/lib/x86_64-linux-gnu/jni/libglpk_java.a
-/usr/lib/x86_64-linux-gnu/jni/libglpk_java.so
-/usr/lib/x86_64-linux-gnu/jni/libglpk_java.so.36
-/usr/lib/x86_64-linux-gnu/jni/libglpk_java.so.36.2.0
-
-
-The artifact does not include the binary libraries, which have to be installed separately.
-When testing with Maven it may be necessary to indicate the installation path of the GLPK for Java shared library (.so or .dll).
-```
-mvn clean install -DargLine='-Djava.library.path=/usr/local/lib/jni:/usr/lib/jni'
+```bash
+-Doptsolvx.solver=commons-math
 ```
 
+or:
 
-### cplex
-- get academic license, install, add cplex jar to cplex folder.
+```bash
+-Doptsolvx.solver=ojalgo
+```
+
+Alternatively, set the environment variable `OPTSOLVX_SOLVER`.
+
+For further information, see the
+[OptSolvX usage guide](README.md#using-optsolvx-lp-in-sbscl)
+and the
+[bundled dependency documentation](src/lib/maven/org/optsolvx/optsolvx/README.md).
