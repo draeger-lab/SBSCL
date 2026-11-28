@@ -32,3 +32,10 @@ eol=lf
 *.so            binary
 *.war           binary
 *.jks           binary
+
+# Preserve exact bytes of bundled Maven artifacts.
+src/lib/maven/org/optsolvx/**/*.jar -text
+src/lib/maven/org/optsolvx/**/*.pom -text
+src/lib/maven/org/optsolvx/**/*.xml -text
+src/lib/maven/org/optsolvx/**/*.md5 -text
+src/lib/maven/org/optsolvx/**/*.sha1 -text
