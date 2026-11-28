@@ -1,6 +1,6 @@
 # Bundled OptSolvX Dependency
 
-For now, OptSolvX is included in the project's local Maven repository. This is a temporary solution until OptSolvX is available through a public Maven repository.
+OptSolvX is currently bundled with SBSCL through an in-project Maven repository. This is a temporary solution until OptSolvX becomes available through a public Maven repository.
 
 ## Artifact Information
 
@@ -10,41 +10,59 @@ For now, OptSolvX is included in the project's local Maven repository. This is a
 | Artifact ID | `optsolvx` |
 | Version | `0.1.0-SNAPSHOT` |
 | Classifier | `jdk8` |
-| Snapshot | `0.1.0-20261128.114626-3` |
+| Snapshot | `0.1.0-20261128.172148-4` |
 | Source repository | https://github.com/draeger-lab/OptSolvX |
-| Source commit | `7339263640177b002903ab88a376b4d6be039a7c` |
-| Related PR | https://github.com/draeger-lab/OptSolvX/pull/13 |
+| Source branch | `integration/stabilized-lp-backends` |
+| Source commit | `64f74dbb75c42ef614b3229f33fb28a9f922c317` |
+| Commons Math commit | `7339263` |
+| ojAlgo commit | `abcaa57` |
 
 SHA-256 checksum of the bundled JAR:
 
-`3f109d654e275d54896b64c9117f7c2d2162ea6a5b74f10e556e17e111e5818f`
+`a797941d2f445ccce86e05eaec2dac3e06cc608ceef7d7205eb2a7ebfbdd3592`
 
 ## Compatibility
 
-The bundled JAR is compiled to Java 8 bytecode and runs with the Java 17 baseline used by SBSCL. The Java version required at runtime also depends on the transitive dependencies.
+The bundled JAR is compiled to Java 8 bytecode and has been tested with Java 17, which is the current baseline for SBSCL. Runtime compatibility also depends on the Java requirements of the transitive dependencies.
 
 ## What's included
 
-This version of OptSolvX includes several fixes and improvements to the LP solvers:
+This version combines the fixes and numerical improvements made to both LP solver backends in OptSolvX.
 
-- Uses the legacy LP solver in ojAlgo 55.0.0 to work around incorrect infeasibility results.
-- Adds structural presolving and adaptive variable transformations to the Commons Math backend.
-- Improves the numerical stability of the Simplex algorithm through basis preservation and numerical repair mechanisms.
-- Adds objective normalization and power-of-two scaling.
+### Apache Commons Math
+
+- Structural presolving and adaptive variable transformations.
+- Improved numerical stability of the Simplex algorithm through basis preservation and numerical repair.
+- Objective normalization and power-of-two scaling.
+- Independent checks of variable bounds and linear constraints.
+
+### ojAlgo
+
+- Tries the newer LP solver in ojAlgo 55.0.0 first and falls back to the legacy solver when necessary.
+- Checks variable bounds and linear constraints independently of the solver.
+- Rejects invalid, incomplete, or non-finite solutions.
+- Recalculates the objective value using the original objective coefficients.
+
+Commons Math remains the default LP solver in SBSCL.
 
 ## Testing
 
 | Test suite | Result |
 |---|---:|
-| OptSolvX unit tests | 45/45 passed |
+| OptSolvX unit tests | 55/55 passed |
 | Configured SBSCL Maven tests | 204/204 passed |
 | SBML FBC L3V1 (Commons Math) | 31/31 passed |
 | SBML FBC L3V2 (Commons Math) | 34/34 passed |
+| SBML FBC L3V1 (ojAlgo) | 31/31 passed |
+| SBML FBC L3V2 (ojAlgo) | 34/34 passed |
 | BiGG Models v1.6 (Commons Math) | 106/108 passed |
+| BiGG Models v1.6 (ojAlgo) | 99/108 passed |
 
-For the BiGG models, objective deviations, bound violations, and constraint violations were checked against an absolute tolerance of `1e-6`, with a timeout of 120 seconds per model.
+Both backends were tested separately against the BiGG models using Java 17, with one run per model, an absolute objective tolerance of `1e-6`, and a timeout of 120 seconds per model.
 
-Dependency resolution was also tested with an empty local Maven repository and strict checksum validation enabled. The resolved JAR has the same SHA-256 checksum as the JAR used for testing.
+The compiled solver implementations and shared classes in the combined JAR were also compared with those from the previously tested artifacts. They are byte-identical.
+
+To verify dependency resolution, Maven was run with an empty local repository and strict checksum validation enabled. The resolved OptSolvX JAR matches the expected SHA-256 checksum, and none of the other resolved runtime dependencies have changed.
 
 ## Known Limitations
 
@@ -53,8 +71,12 @@ Two BiGG models still cause issues with the Commons Math backend:
 - `iLB1027_lipid`: Solver failure.
 - `iCHOv1`: Exceeds the timeout.
 
-The modified Simplex implementation also relies on internal tableau structures of Apache Commons Math 3.6.1.
+With ojAlgo, nine cases remain unresolved: three objective mismatches, four solver failures, and two timeouts.
+
+Although both backends now check whether a returned solution is feasible, these checks do not prove optimality. A feasible but suboptimal solution may still be accepted if the backend incorrectly reports it as optimal.
+
+The modified Commons Math Simplex implementation also relies on internal tableau structures of Apache Commons Math 3.6.1.
 
 ## Repository Integrity
 
-The `.gitattributes` configuration prevents Git from changing the line endings of bundled Maven artifacts, metadata, and checksum files. This ensures that their checksums remain unchanged when checking out the repository.
+The `.gitattributes` file prevents Git from modifying the line endings of bundled Maven artifacts, metadata, and checksum files. This avoids checksum mismatches when checking out the repository on different platforms.

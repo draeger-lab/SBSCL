@@ -3,22 +3,22 @@
   <groupId>org.optsolvx</groupId>
   <artifactId>optsolvx</artifactId>
   <versioning>
-    <lastUpdated>20261128114626</lastUpdated>
+    <lastUpdated>20261128172148</lastUpdated>
     <snapshot>
-      <timestamp>20261128.114626</timestamp>
-      <buildNumber>3</buildNumber>
+      <timestamp>20261128.172148</timestamp>
+      <buildNumber>4</buildNumber>
     </snapshot>
     <snapshotVersions>
       <snapshotVersion>
         <classifier>jdk8</classifier>
         <extension>jar</extension>
-        <value>0.1.0-20261128.114626-3</value>
-        <updated>20261128114626</updated>
+        <value>0.1.0-20261128.172148-4</value>
+        <updated>20261128172148</updated>
       </snapshotVersion>
       <snapshotVersion>
         <extension>pom</extension>
-        <value>0.1.0-20261128.114626-3</value>
-        <updated>20261128114626</updated>
+        <value>0.1.0-20261128.172148-4</value>
+        <updated>20261128172148</updated>
       </snapshotVersion>
     </snapshotVersions>
   </versioning>
