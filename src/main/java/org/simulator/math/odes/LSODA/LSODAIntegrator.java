@@ -198,7 +198,9 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
     public double[] computeChange(DESystem DES, double[] y2, double time, double stepSize, double[] change, boolean steadyState) throws DerivativeException {
 
         // keep hmax consistent with the one set here, otherwise internal step stays capped at default size
-        boolean canContinue = (lastDES == DES) && (ctx.getState() == 2) && (lastTimeEnd == time) && (lastY != null) && (sameState(lastY, y2));
+        // the solver's next time point and our time + stepSize can differ in the last bit
+        boolean sameTime = Math.abs(lastTimeEnd - time) <= 1e-12 * Math.max(Math.abs(time), Math.abs(stepSize));
+        boolean canContinue = (lastDES == DES) && (ctx.getState() == 2) && sameTime && (lastY != null) && (sameState(lastY, y2));
 
         if (!canContinue) {
           this.prepare(DES, 1e-16d, getStepSize(), 1, 4, 1, 10000);
@@ -226,8 +228,11 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
 
         while(!stop) {
             
-            if(t >= timeEnd) {
+            // a remainder of a few ulps is rounding in t + step, not a window lsoda can start on
+            if((t >= timeEnd) || (timeEnd - t <= 1e-12 * Math.max(Math.abs(timeEnd), Math.abs(stepSize)))) {
                 ySolver = y.clone();
+                // yTemp is only current if lsoda ran in this call; a window too short to integrate starts from y
+                System.arraycopy(y, 0, yTemp, 0, neq);
                 if ((DES instanceof EventDESystem) && (!steadyState)) {
                     EventDESystem EDES = (EventDESystem) DES;
                     if ((EDES.getEventCount() > 0) || (EDES.getRuleCount() > 0)) {
