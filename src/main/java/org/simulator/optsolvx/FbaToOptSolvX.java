@@ -205,50 +205,61 @@ public final class FbaToOptSolvX {
             lp.addVariable(rid, lower, upper);
         }
 
-        // --- 2) Mass-balance constraints S·v = 0 (ignore boundary species) ---------------------
-        for (int si = 0; si < speciesList.size(); si++) {
-            final Species s = speciesList.get(si);
-            final String sid = s.getId(); // cache id once per species
-            final boolean isBoundary = s.isSetBoundaryCondition() && s.getBoundaryCondition();
-            if (isBoundary) continue;
+        // --- 2) Mass-balance constraints S*v = 0 ----------------------------
 
-            // Pre-size to reduce rehashing; order preserved for readability
-            final Map<String, Double> coeffs = new LinkedHashMap<String, Double>(
-                    Math.max(16, reactions.size()));
+        // Store sparse coefficients for non-boundary species.
+        final Map<String, Map<String, Double>> speciesCoefficients =
+                new LinkedHashMap<>();
 
-            // For each reaction, accumulate stoichiometry of species sid
-            for (int ri = 0; ri < reactions.size(); ri++) {
-                final Reaction r  = reactions.get(ri);
-                final String rid  = r.getId(); // cache id once per reaction
-                double sum = 0.0d;
+        for (Species s : speciesList) {
+            if (!(s.isSetBoundaryCondition() && s.getBoundaryCondition())) {
+                speciesCoefficients.put(
+                        s.getId(), new LinkedHashMap<>());
+            }
+        }
 
-                // Reactants contribute negative stoichiometry
-                final List<SpeciesReference> reactants = r.getListOfReactants();
-                for (int k = 0; k < reactants.size(); k++) {
-                    final SpeciesReference sr = reactants.get(k);
-                    if (sid.equals(sr.getSpecies())) {
-                        sum -= stoich(sr, interpreter);
-                    }
-                }
+        // Traverse each reaction and its participants once.
+        for (Reaction r : reactions) {
+            final String rid = r.getId();
 
-                // Products contribute positive stoichiometry
-                final List<SpeciesReference> products = r.getListOfProducts();
-                for (int k = 0; k < products.size(); k++) {
-                    final SpeciesReference sr = products.get(k);
-                    if (sid.equals(sr.getSpecies())) {
-                        sum += stoich(sr, interpreter);
-                    }
-                }
+            // Reactants contribute negative stoichiometry.
+            for (SpeciesReference sr : r.getListOfReactants()) {
+                Map<String, Double> coeffs =
+                        speciesCoefficients.get(sr.getSpecies());
 
-                if (sum != 0.0d) {
-                    coeffs.put(rid, sum);
+                if (coeffs != null) {
+                    double sum = coeffs.getOrDefault(rid, 0.0d);
+                    coeffs.put(rid, sum - stoich(sr, interpreter));
                 }
             }
 
+            // Products contribute positive stoichiometry.
+            for (SpeciesReference sr : r.getListOfProducts()) {
+                Map<String, Double> coeffs =
+                        speciesCoefficients.get(sr.getSpecies());
+
+                if (coeffs != null) {
+                    double sum = coeffs.getOrDefault(rid, 0.0d);
+                    coeffs.put(rid, sum + stoich(sr, interpreter));
+                }
+            }
+        }
+
+        // Preserve species order and omit zero coefficients.
+        for (Map.Entry<String, Map<String, Double>> entry
+                : speciesCoefficients.entrySet()) {
+
+            Map<String, Double> coeffs = entry.getValue();
+
+            coeffs.entrySet().removeIf(
+                    term -> term.getValue() == 0.0d);
+
             if (!coeffs.isEmpty()) {
-                lp.addConstraint("mb_" + sid, coeffs, Constraint.Relation.EQ, 0.0d);
-            } else {
-                // Optional: many species simply don't appear; keep quiet to avoid noisy logs
+                lp.addConstraint(
+                        "mb_" + entry.getKey(),
+                        coeffs,
+                        Constraint.Relation.EQ,
+                        0.0d);
             }
         }
 
