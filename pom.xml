@@ -834,6 +834,32 @@
                 <javadoc.opts>-Xdoclint:none</javadoc.opts>
             </properties>
         </profile>
+        <!-- Optional native LP solver backends -->
+        <profile>
+            <id>gurobi</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.gurobi</groupId>
+                    <artifactId>gurobi</artifactId>
+                    <version>13.0.3</version>
+                    <scope>runtime</scope>
+                    <optional>true</optional>
+                </dependency>
+            </dependencies>
+        </profile>
+
+        <profile>
+            <id>glop</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.google.ortools</groupId>
+                    <artifactId>ortools-java</artifactId>
+                    <version>9.14.6206</version>
+                    <scope>runtime</scope>
+                    <optional>true</optional>
+                </dependency>
+            </dependencies>
+        </profile>
     </profiles>
 
     <!-- =================================================================== -->
