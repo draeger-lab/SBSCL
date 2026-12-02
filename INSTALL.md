@@ -124,22 +124,90 @@ to run FBA with the supported OptSolvX backends.
 
 ### Supported backends
 
-- Apache Commons Math (default)
-- ojAlgo
+| Backend | Configuration name | Additional requirements |
+|---|---|---|
+| Apache Commons Math (default) | `commons-math` | None |
+| ojAlgo | `ojalgo` | None |
+| Gurobi | `gurobi` | Runtime dependency and valid license |
+| Google GLOP | `glop` | Google OR-Tools runtime dependencies |
 
-Select a backend using the JVM system property `optsolvx.solver`:
+### Optional native backends
+
+#### Gurobi
+
+Enable the Gurobi runtime dependency using the Maven profile:
+
+```bash
+mvn -Pgurobi clean package
+```
+
+This profile uses `com.gurobi:gurobi:13.0.3`.
+
+A valid Gurobi license must be available at runtime.
+For installation and licensing instructions, refer to the
+[Gurobi documentation](https://docs.gurobi.com/).
+
+#### Google GLOP
+
+Enable the Google OR-Tools runtime dependencies using the Maven profile:
+
+```bash
+mvn -Pglop clean package
+```
+
+This profile uses `com.google.ortools:ortools-java:9.14.6206`.
+
+The required native libraries are provided through Maven dependencies.
+No commercial solver license is required.
+
+#### Enable both native backends
+
+```bash
+mvn -Pgurobi,glop clean package
+```
+
+When running SBSCL from an IDE, activate the corresponding Maven
+profiles and reload the Maven project.
+
+When using SBSCL as a Maven dependency in another project,
+add the desired optional solver dependency explicitly.
+
+### Solver selection
+
+Select a backend using the JVM system property `optsolvx.solver`.
+Choose one of the following options:
 
 ```bash
 -Doptsolvx.solver=commons-math
-```
-
-or:
-
-```bash
 -Doptsolvx.solver=ojalgo
+-Doptsolvx.solver=gurobi
+-Doptsolvx.solver=glop
 ```
 
 Alternatively, set the environment variable `OPTSOLVX_SOLVER`.
+
+Apache Commons Math remains the default backend.
+
+Solver selection does not automatically add missing runtime
+dependencies. Explicitly selecting an unavailable native backend
+raises an exception.
+
+### Testing the optional backends
+
+The standard Maven test suite does not require native solver
+dependencies or a Gurobi license.
+
+To explicitly enable the Gurobi integration tests:
+
+```bash
+mvn -Pgurobi -Doptsolvx.test.gurobi=true test
+```
+
+To explicitly enable the GLOP integration tests:
+
+```bash
+mvn -Pglop -Doptsolvx.test.glop=true test
+```
 
 For further information, see the
 [OptSolvX usage guide](README.md#using-optsolvx-lp-in-sbscl)

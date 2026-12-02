@@ -85,13 +85,31 @@ if (solvedStatus) {
 }
 ```
 
-Flux Balance Analysis uses OptSolvX with Apache Commons Math as the default
-LP solver backend. Alternatively, ojAlgo can be selected by setting
-the JVM system property `-Doptsolvx.solver=ojalgo`.
+Flux Balance Analysis uses OptSolvX with Apache Commons Math
+as the default LP solver backend.
 
-No external native LP solver installation is required.
+Alternative backends can be selected using the JVM system
+property `optsolvx.solver`:
 
-For further configuration options, see
+| Backend | JVM system property |
+|---|---|
+| Apache Commons Math (default) | `-Doptsolvx.solver=commons-math` |
+| ojAlgo | `-Doptsolvx.solver=ojalgo` |
+| Gurobi | `-Doptsolvx.solver=gurobi` |
+| Google GLOP | `-Doptsolvx.solver=glop` |
+
+Gurobi and Google GLOP require additional runtime dependencies,
+which can be enabled through their respective Maven profiles.
+Gurobi also requires a valid license.
+
+No native LP solver is required when using Apache Commons
+Math or ojAlgo.
+
+The FBA API remains unchanged when switching between
+supported solver backends.
+
+For installation and configuration options, see
+[INSTALL.md](INSTALL.md#lp-solver) and
 [Using OptSolvX in SBSCL](README.md#using-optsolvx-lp-in-sbscl).
 
 For complete code on how to simulate the fbc model, please refer to the [FBAExample](https://github.com/draeger-lab/SBSCL/blob/master/src/main/java/org/simulator/examples/FBAExample.java) in the repository.

@@ -87,7 +87,6 @@ Further examples can be found directly within this repository in the [Examples P
 * How to run a [stochastic simulation](https://github.com/draeger-lab/SBSCL/blob/master/src/main/java/fern/Start.java)
 
 
-
 ## Using OptSolvX (LP) in SBSCL
 
 SBSCL integrates [OptSolvX](https://github.com/draeger-lab/OptSolvX),
@@ -102,8 +101,8 @@ replacing the former SCPSolver/GLPK implementation.
 OptSolvX is currently bundled in the project's internal Maven
 repository under `src/lib/maven`.
 
-No separate installation of OptSolvX or native LP solver is required
-when building SBSCL from this repository.
+No separate installation of OptSolvX or native LP solvers is required
+when using Apache Commons Math or ojAlgo.
 
 Build SBSCL using Java 17 or newer:
 
@@ -122,21 +121,18 @@ validation results, and known limitations can be found in the
 
 The following LP solver backends are available:
 
-| Backend | Configuration name |
-|---|---|
-| Apache Commons Math | `commons-math` (default) |
-| ojAlgo | `ojalgo` |
+| Backend | Configuration name | Maven profile |
+|---|---|---|
+| Apache Commons Math | `commons-math` (default) | None |
+| ojAlgo | `ojalgo` | None |
+| Gurobi | `gurobi` | `gurobi` |
+| Google GLOP | `glop` | `glop` |
 
-The backend can be selected using a JVM system property:
+The backend can be selected using the JVM system property
+`optsolvx.solver`. For example:
 
 ```bash
 -Doptsolvx.solver=commons-math
-```
-
-or:
-
-```bash
--Doptsolvx.solver=ojalgo
 ```
 
 Alternatively, set the environment variable `OPTSOLVX_SOLVER`
@@ -144,6 +140,45 @@ to the desired backend name.
 
 An explicit unknown solver name results in an
 `IllegalArgumentException`.
+
+### Optional native solver backends
+
+Gurobi and Google GLOP require additional runtime dependencies,
+which can be enabled using Maven profiles.
+
+To enable Gurobi:
+
+```bash
+mvn -Pgurobi clean package
+```
+
+To enable Google GLOP:
+
+```bash
+mvn -Pglop clean package
+```
+
+To enable both:
+
+```bash
+mvn -Pgurobi,glop clean package
+```
+
+Select the corresponding backend at runtime using
+`-Doptsolvx.solver=gurobi` or `-Doptsolvx.solver=glop`.
+
+Gurobi requires a valid Gurobi license. Google GLOP uses
+the native libraries provided by Google OR-Tools and does
+not require a commercial solver license.
+
+The Maven profiles enable the required dependencies but do not
+change the default solver. When running SBSCL from an IDE,
+activate the corresponding Maven profile and reload the project.
+
+Explicitly selecting an unavailable native backend results in an
+exception instead of silently switching to another solver.
+
+See [INSTALL.md](INSTALL.md#lp-solver) for further details.
 
 ### Run the OptSolvX demo
 
@@ -175,6 +210,11 @@ into linear programming problems:
 - The active FBC objective defines the optimization direction
   and objective coefficients.
 
+Mass balance constraints are constructed using a sparse representation
+of the stoichiometric coefficients in a single pass over the reactions.
+This reduces model construction overhead, particularly for large-scale
+metabolic models.
+
 The resulting LP model can be solved using any supported OptSolvX
 backend without changing the SBML/FBC translation.
 
@@ -183,11 +223,14 @@ backend without changing the SBML/FBC translation.
 The OptSolvX integration is tested using unit tests, the official
 SBML FBC Test Suite, and genome-scale metabolic models from BiGG.
 
-Both supported backends pass all 65 applicable SBML FBC test
-cases and version combinations. Known limitations for larger
-metabolic models are documented in the bundled dependency
-documentation.
+All four backends have passed the 65 applicable SBML FBC test
+case and version combinations in previous validation runs.
 
+The original and optimized LP formulations have also been verified
+to be structurally identical for all 108 evaluated BiGG models.
+
+Known numerical limitations for larger metabolic models are
+documented in the bundled dependency documentation.
 ### Comparison to Similar Libraries
 
 To compare SBSCL to other simulation engines and to benchmark its predictions and results, a separate project, [SBSCL simulator comparison](https://github.com/matthiaskoenig/sbscl-simulator-comparison), is available.
