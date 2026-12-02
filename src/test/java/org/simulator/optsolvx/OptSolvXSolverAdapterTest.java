@@ -1,6 +1,7 @@
 package org.simulator.optsolvx;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.optsolvx.model.AbstractLPModel;
@@ -94,5 +95,23 @@ public class OptSolvXSolverAdapterTest {
         assertEquals(5.0d, solution.getObjectiveValue(), TOLERANCE);
         assertEquals(0.0d, solution.getVariableValues().get("x"), TOLERANCE);
         assertEquals(5.0d, solution.getVariableValues().get("y"), TOLERANCE);
+    }
+
+    @Test
+    @EnabledIfSystemProperty(
+            named = "optsolvx.test.gurobi",
+            matches = "true")
+    public void smoke_gurobi() {
+        smoke_minimize_with_eq_and_bounds(
+                "gurobi", "GurobiSolver");
+    }
+
+    @Test
+    @EnabledIfSystemProperty(
+            named = "optsolvx.test.glop",
+            matches = "true")
+    public void smoke_glop() {
+        smoke_minimize_with_eq_and_bounds(
+                "glop", "GlopSolver");
     }
 }

@@ -44,4 +44,55 @@ public class OptSolvXConfigSelectionTest {
         assertEquals("CommonsMathSolver",
                 backend.getClass().getSimpleName());
     }
+
+    @Test
+    public void resolves_gurobi_or_reports_missing_dependency() {
+        verifyOptionalBackend(
+                "gurobi",
+                "GurobiSolver",
+                "com.gurobi.gurobi.GRBModel",
+                "com.gurobi:gurobi");
+    }
+
+    @Test
+    public void resolves_glop_or_reports_missing_dependency() {
+        verifyOptionalBackend(
+                "glop",
+                "GlopSolver",
+                "com.google.ortools.linearsolver.MPSolver",
+                "com.google.ortools:ortools-java");
+    }
+
+    private void verifyOptionalBackend(
+            String solver,
+            String expectedBackend,
+            String dependencyClass,
+            String dependencyName) {
+
+        AbstractLPModel lp = new AbstractLPModel();
+        lp.addVariable("x", 0.0d, 1.0d);
+        lp.build();
+
+        try {
+            Class.forName(
+                    dependencyClass,
+                    false,
+                    getClass().getClassLoader());
+
+        } catch (ClassNotFoundException e) {
+            IllegalStateException exception = assertThrows(
+                    IllegalStateException.class,
+                    () -> OptSolvXConfig.resolve(lp, solver));
+
+            assertTrue(exception.getMessage().contains(dependencyName));
+            return;
+        }
+
+        LPSolverAdapter backend = OptSolvXConfig.resolve(lp, solver);
+
+        assertNotNull(backend);
+        assertEquals(
+                expectedBackend,
+                backend.getClass().getSimpleName());
+    }
 }
