@@ -44,6 +44,20 @@ SBSCL provides a ready-to-use wrapper script:
 
 This script acts as a bridge between SBML Test Runner and the SBSCL simulator.
 
+Before running the wrapper, build SBSCL and generate its Maven runtime classpath from the project root:
+
+```bash
+mvn package
+mvn dependency:build-classpath \
+    -DincludeScope=runtime \
+    -Dmdep.outputFile=target/runtime-classpath.txt
+```
+
+The wrapper uses the compiled SBSCL classes and Maven-managed runtime
+dependencies. No manually installed LP solver libraries are required.
+
+Regenerate the runtime classpath whenever the project dependencies change.
+
 ---
 
 ### 3. Configure a Wrapper in SBML Test Runner
@@ -57,7 +71,7 @@ This script acts as a bridge between SBML Test Runner and the SBSCL simulator.
     - **WrapperPath**: Absolute path to  
     `src/test/scripts/sbml_test_suite_runner_wrapper.sh`
     - **OutputDirectory**: Any directory where simulation results will be stored
-    - **Unsupported Tags**: (optional) e.g. `fbc`, `comp`
+    - **Unsupported Tags**: (optional) specify tags for features not supported by the selected simulator. Do not exclude `fbc` when testing Flux Balance Analysis.
     - **Arguments**: Leave as default
 5. Click **Save**.
 
@@ -98,38 +112,104 @@ For complete guidelines about the SBML Test Runner and wrapper configuration, re
 
 
 ## LP solver
-For running flux balance analysis simulations a LP solver is required. The respective jars have to be made available.
 
-Download the [SCPSolver.jar](https://bitbucket.org/hplanatscher/scpsolver/downloads/SCPSolver.jar) and a solver pack:
-- GLPK Solver Pack: [GLPKSolverPack.jar](https://bitbucket.org/hplanatscher/scpsolver/downloads/GLPKSolverPack.jar) (please note the GPL licensing terms)
-- LPSOLVE Solver Pack: [LPSOLVESolverPack.jar](https://bitbucket.org/hplanatscher/scpsolver/downloads/LPSOLVESolverPack.jar) (please note the LGPL licensing terms)
+SBSCL uses [OptSolvX](https://github.com/draeger-lab/OptSolvX)
+for Flux Balance Analysis (FBA).
 
-After downloading the jars, add them in the library folder according to the `pom.xml`.
+OptSolvX is currently bundled in the project's internal Maven repository
+and is resolved automatically during the Maven build.
 
-Complete guide about SCPSolver can be found at http://scpsolver.org/.
+No separate installation of SCPSolver, GLPK, LPSOLVE, or CPLEX is required
+to run FBA with the supported OptSolvX backends.
 
+### Supported backends
 
-### GLPK
+| Backend | Configuration name | Additional requirements |
+|---|---|---|
+| Apache Commons Math (default) | `commons-math` | None |
+| ojAlgo | `ojalgo` | None |
+| Gurobi | `gurobi` | Runtime dependency and valid license |
+| Google GLOP | `glop` | Google OR-Tools runtime dependencies |
 
-```
-sudo apt-get install libglpk-dev
-sudo apt-get install libglpk-java
-```
+### Optional native backends
 
-File -> Project Structure -> Libraries
+#### Gurobi
 
-/usr/lib/x86_64-linux-gnu/jni/libglpk_java.a
-/usr/lib/x86_64-linux-gnu/jni/libglpk_java.so
-/usr/lib/x86_64-linux-gnu/jni/libglpk_java.so.36
-/usr/lib/x86_64-linux-gnu/jni/libglpk_java.so.36.2.0
+Enable the Gurobi runtime dependency using the Maven profile:
 
-
-The artifact does not include the binary libraries, which have to be installed separately.
-When testing with Maven it may be necessary to indicate the installation path of the GLPK for Java shared library (.so or .dll).
-```
-mvn clean install -DargLine='-Djava.library.path=/usr/local/lib/jni:/usr/lib/jni'
+```bash
+mvn -Pgurobi clean package
 ```
 
+This profile uses `com.gurobi:gurobi:13.0.3`.
 
-### cplex
-- get academic license, install, add cplex jar to cplex folder.
+A valid Gurobi license must be available at runtime.
+For installation and licensing instructions, refer to the
+[Gurobi documentation](https://docs.gurobi.com/).
+
+#### Google GLOP
+
+Enable the Google OR-Tools runtime dependencies using the Maven profile:
+
+```bash
+mvn -Pglop clean package
+```
+
+This profile uses `com.google.ortools:ortools-java:9.14.6206`.
+
+The required native libraries are provided through Maven dependencies.
+No commercial solver license is required.
+
+#### Enable both native backends
+
+```bash
+mvn -Pgurobi,glop clean package
+```
+
+When running SBSCL from an IDE, activate the corresponding Maven
+profiles and reload the Maven project.
+
+When using SBSCL as a Maven dependency in another project,
+add the desired optional solver dependency explicitly.
+
+### Solver selection
+
+Select a backend using the JVM system property `optsolvx.solver`.
+Choose one of the following options:
+
+```bash
+-Doptsolvx.solver=commons-math
+-Doptsolvx.solver=ojalgo
+-Doptsolvx.solver=gurobi
+-Doptsolvx.solver=glop
+```
+
+Alternatively, set the environment variable `OPTSOLVX_SOLVER`.
+
+Apache Commons Math remains the default backend.
+
+Solver selection does not automatically add missing runtime
+dependencies. Explicitly selecting an unavailable native backend
+raises an exception.
+
+### Testing the optional backends
+
+The standard Maven test suite does not require native solver
+dependencies or a Gurobi license.
+
+To explicitly enable the Gurobi integration tests:
+
+```bash
+mvn -Pgurobi -Doptsolvx.test.gurobi=true test
+```
+
+To explicitly enable the GLOP integration tests:
+
+```bash
+mvn -Pglop -Doptsolvx.test.glop=true test
+```
+
+For further information, see the
+[OptSolvX usage guide](README.md#using-optsolvx-lp-in-sbscl)
+and the
+[bundled dependency documentation](src/lib/maven/org/optsolvx/optsolvx/README.md).
