@@ -1,6 +1,7 @@
 package org.simulator.math.odes.LSODA;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.apache.commons.math.ode.DerivativeException;
@@ -12,6 +13,7 @@ import org.simulator.math.odes.DESystem;
 import org.simulator.math.odes.EventDESystem;
 import org.simulator.math.odes.FastProcessDESystem;
 import org.simulator.math.odes.exception.*;
+import org.simulator.sbml.EquationSystem;
 
 public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
 
@@ -111,6 +113,28 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
     }
 
     /**
+     * Marks the state entries of an SBML model that are declared constant.  
+     * Their Jacobian columns are exactly zero, so {@link #prja} skips them.
+     * Perturbing them instead can flip a discontinuity (e.g. a piecewise on a constant switch)
+     * and, through pivoting, leave round-off in a value that must stay exact.
+     *
+     * @param DES the system to integrate
+     * @return the flags, or {@code null} if the system does not say which entries are constant
+     */
+    private static boolean[] constantComponents(DESystem DES) {
+        if (!(DES instanceof EquationSystem)) {
+            return null;
+        }
+        Map<String, Boolean> constant = ((EquationSystem) DES).getConstantHash();
+        String[] ids = DES.getIdentifiers();
+        boolean[] flags = new boolean[ids.length + 1];
+        for (int i = 0; i < ids.length; i++) {
+            flags[i + 1] = Boolean.TRUE.equals(constant.get(ids[i]));
+        }
+        return flags;
+    }
+
+    /**
      * LSODAIntegrator constructor
      * @param relTol Relative Tolerance
      * @param absTol Absolute Tolerance
@@ -174,10 +198,13 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
     public double[] computeChange(DESystem DES, double[] y2, double time, double stepSize, double[] change, boolean steadyState) throws DerivativeException {
 
         // keep hmax consistent with the one set here, otherwise internal step stays capped at default size
-        boolean canContinue = (lastDES == DES) && (ctx.getState() == 2) && (lastTimeEnd == time) && (lastY != null) && (sameState(lastY, y2));
+        // the solver's next time point and our time + stepSize can differ in the last bit
+        boolean sameTime = Math.abs(lastTimeEnd - time) <= 1e-12 * Math.max(Math.abs(time), Math.abs(stepSize));
+        boolean canContinue = (lastDES == DES) && (ctx.getState() == 2) && sameTime && (lastY != null) && (sameState(lastY, y2));
 
         if (!canContinue) {
           this.prepare(DES, 1e-16d, getStepSize(), 1, 4, 1, 10000);
+          ctx.setConstantComponents(constantComponents(DES));
         }
         opt.setItask(4);
         opt.setHmax(stepSize);
@@ -201,8 +228,11 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
 
         while(!stop) {
             
-            if(t >= timeEnd) {
+            // a remainder of a few ulps is rounding in t + step, not a window lsoda can start on
+            if((t >= timeEnd) || (timeEnd - t <= 1e-12 * Math.max(Math.abs(timeEnd), Math.abs(stepSize)))) {
                 ySolver = y.clone();
+                // yTemp is only current if lsoda ran in this call; a window too short to integrate starts from y
+                System.arraycopy(y, 0, yTemp, 0, neq);
                 if ((DES instanceof EventDESystem) && (!steadyState)) {
                     EventDESystem EDES = (EventDESystem) DES;
                     if ((EDES.getEventCount() > 0) || (EDES.getRuleCount() > 0)) {
@@ -316,6 +346,11 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
             else {
                 canContinue = false;
                 if(flag == -4 || flag == -5) {
+                    if (Math.abs(step) <= opt.getHmin()) {
+                        // the window cannot shrink any further, so retrying would repeat the failure forever (BIOMD 2)
+                        throw new DerivativeException("LSODA failed at t = " + t + ": " + (flag == -4
+                            ? "error test" : "corrector convergence") + " failed repeatedly at the minimum step size");
+                    }
                     step = step/5;
                 }
                 if(timeEnd - t - step < opt.getHmin()) {
@@ -1263,8 +1298,10 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
         if (job == 0) {
             for (k = 1; k <= n; k++) {
                 t = ddot(k-1, a[k], b, 1, 1);
-                if (Math.abs(a[k][k]) < 1e-12) {
-                    throw new IllegalArgumentException("[dgesl] Matrix is singular or nearly singular at index " + k);
+                // Same criterion as dgefa (exact zero pivot). liblsoda's dgesl has no cutoff;
+                // previous cutoff 1e-12 aborted otherwise solvable models.
+                if (a[k][k] == 0d) {
+                    throw new IllegalArgumentException("[dgesl] Matrix is singular at index " + k);
                 }
                 b[k] = (b[k] - t) / a[k][k];
             }
@@ -1509,7 +1546,18 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
                 r0 = 1d;
             }
             
-            for (j = 1; j <= neq; j++) {  
+            boolean[] constant = ctx.getConstantComponents();
+            int evaluated = 0;
+            for (j = 1; j <= neq; j++) {
+                if (constant != null && constant[j]) {
+                    // a constant never changes: its column is exactly zero
+                    double[][] wm = common.getWm();
+                    for (i = 1; i <= neq; i++) {
+                        wm[i][j] = 0d;
+                    }
+                    continue;
+                }
+                evaluated++;
                 yj = y[j];
                 r = Math.max(common.SQRTETA * Math.abs(yj), r0 / common.getEwt()[j]);
                 y[j] += r;
@@ -1525,7 +1573,7 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
                 y[j] = yj;
             }
             
-            common.setNfe(common.getNfe() + neq);
+            common.setNfe(common.getNfe() + evaluated);   // only non-constant eq's instead of all
             
             common.setPdnorm(fnorm(neq, common.getWm(), common.getEwt()) / Math.abs(hl0));
 

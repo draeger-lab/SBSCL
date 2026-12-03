@@ -349,6 +349,17 @@ public class SBMLinterpreter extends EquationSystem {
       astNodeTime += 0.01d;
 
       /*
+       * rateOf reads getChangeRate(): give it the rates of this state. Otherwise it reads
+       * whatever the solver last left in the array of the previous call.
+       */
+      if (containsRateOf) {
+        double[] currentChangeRate = new double[changeRate.length];
+        processRules(astNodeTime, null, this.Y, false);
+        processVelocities(currentChangeRate, astNodeTime);
+        this.changeRate = currentChangeRate;
+      }
+
+      /*
        * Compute changes due to rules
        */
       processRules(astNodeTime, changeRate, this.Y, false);
@@ -365,7 +376,9 @@ public class SBMLinterpreter extends EquationSystem {
     } catch (SBMLException exc) {
       throw new DerivativeException(exc);
     }
-    this.changeRate = changeRate;
+    if (!containsRateOf) {
+      this.changeRate = changeRate;
+    }
   }
 
 
