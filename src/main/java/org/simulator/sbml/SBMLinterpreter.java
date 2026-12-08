@@ -354,7 +354,7 @@ public class SBMLinterpreter extends EquationSystem {
        */
       if (containsRateOf) {
         double[] currentChangeRate = new double[changeRate.length];
-        processRules(astNodeTime, null, this.Y, false);
+        processRules(astNodeTime, currentChangeRate, this.Y, false);
         processVelocities(currentChangeRate, astNodeTime);
         this.changeRate = currentChangeRate;
       }
@@ -376,9 +376,7 @@ public class SBMLinterpreter extends EquationSystem {
     } catch (SBMLException exc) {
       throw new DerivativeException(exc);
     }
-    if (!containsRateOf) {
-      this.changeRate = changeRate;
-    }
+    this.changeRate = containsRateOf ? changeRate.clone() : changeRate;
   }
 
 

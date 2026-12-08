@@ -229,7 +229,8 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
         while(!stop) {
             
             // a remainder of a few ulps is rounding in t + step, not a window lsoda can start on
-            if((t >= timeEnd) || (timeEnd - t <= 1e-12 * Math.max(Math.abs(timeEnd), Math.abs(stepSize)))) {
+            if ((t >= timeEnd) || ((t > time) &&
+                (timeEnd - t <= 8d * Math.ulp(Math.max(Math.abs(t), Math.abs(timeEnd)))))) {
                 ySolver = y.clone();
                 // yTemp is only current if lsoda ran in this call; a window too short to integrate starts from y
                 System.arraycopy(y, 0, yTemp, 0, neq);
