@@ -9,7 +9,7 @@
 ![Code Size](https://img.shields.io/github/languages/code-size/draeger-lab/SBSCL.svg?style=plastic)
 ![Downloads of all releases](https://img.shields.io/github/downloads/draeger-lab/SBSCL/total.svg?style=plastic)
 
-*Authors*: [Ayush Baranwal](https://github.com/baranwalayush), [Arthur Neumann](https://github.com/NeumannArthur), [Taichi Araki](https://github.com/TlexCypher), [Hemil Panchiwala](https://github.com/hemilpanchiwala), [Shalin Shah](https://github.com/shalinshah1993), [Matthias König](https://github.com/matthiaskoenig), [Akira Funahashi](https://github.com/funasoul), and [Andreas Dräger](https://github.com/draeger)
+*Authors*: [Ayush Baranwal](https://github.com/baranwalayush), [Michael Gaas](https://github.com/xts-Michi), [Arthur Neumann](https://github.com/NeumannArthur), [Taichi Araki](https://github.com/TlexCypher), [Hemil Panchiwala](https://github.com/hemilpanchiwala), [Shalin Shah](https://github.com/shalinshah1993), [Matthias König](https://github.com/matthiaskoenig), [Akira Funahashi](https://github.com/funasoul), and [Andreas Dräger](https://github.com/draeger)
 
 *Contributors to predecessor projects:* [Roland Keller](https://github.com/RolandKeller5), [Alexander Dörr](https://github.com/a-doerr), [Richard Adams](https://github.com/otter606), Philip Stevens, Marcel Kronfeld, Sandra Saliger, Simon Schäfer, Dieudonné Motsou Wouamba, Hannes Borch, Nicolas Le Novère, Max Zwiessele
 
@@ -43,7 +43,7 @@ Bio-Informatics, Libraries, Simulations
 - SBML models with comp extensions
 - Simulation Experiment Description Markup Language (L1V3)
 - COMBINE archive and OMEX format
-- All models from [SBML Test Suite](https://github.com/sbmlteam/sbml-test-suite/tree/master/cases/semantic) and [BiGG models](https://github.com/matthiaskoenig/bigg-models-fba)
+- Tested against models from the [SBML Test Suite](https://github.com/sbmlteam/sbml-test-suite/tree/master/cases/semantic) and [BiGG models](https://github.com/matthiaskoenig/bigg-models-fba)
 - All models from [Stochastic Test Suite](https://github.com/sbmlteam/sbml-test-suite/tree/master/cases/stochastic)
 
 ## Getting started
@@ -87,6 +87,150 @@ Further examples can be found directly within this repository in the [Examples P
 * How to run a [stochastic simulation](https://github.com/draeger-lab/SBSCL/blob/master/src/main/java/fern/Start.java)
 
 
+## Using OptSolvX (LP) in SBSCL
+
+SBSCL integrates [OptSolvX](https://github.com/draeger-lab/OptSolvX),
+a Java library for solving linear programming (LP) problems using
+interchangeable solver backends.
+
+Flux Balance Analysis (FBA) in SBSCL uses OptSolvX by default,
+replacing the former SCPSolver/GLPK implementation.
+
+### OptSolvX dependency
+
+OptSolvX is currently bundled in the project's internal Maven
+repository under `src/lib/maven`.
+
+No separate installation of OptSolvX or native LP solvers is required
+when using Apache Commons Math or ojAlgo.
+
+Build SBSCL using Java 17 or newer:
+
+```bash
+mvn package
+```
+
+The bundled OptSolvX artifact uses the `jdk8` classifier and is
+compatible with the Java 17 baseline of SBSCL.
+
+Further information about the bundled artifact, its source version,
+validation results, and known limitations can be found in the
+[OptSolvX dependency documentation](src/lib/maven/org/optsolvx/optsolvx/README.md).
+
+### Solver selection
+
+The following LP solver backends are available:
+
+| Backend | Configuration name | Maven profile |
+|---|---|---|
+| Apache Commons Math | `commons-math` (default) | None |
+| ojAlgo | `ojalgo` | None |
+| Gurobi | `gurobi` | `gurobi` |
+| Google GLOP | `glop` | `glop` |
+
+The backend can be selected using the JVM system property
+`optsolvx.solver`. For example:
+
+```bash
+-Doptsolvx.solver=commons-math
+```
+
+Alternatively, set the environment variable `OPTSOLVX_SOLVER`
+to the desired backend name.
+
+An explicit unknown solver name results in an
+`IllegalArgumentException`.
+
+### Optional native solver backends
+
+Gurobi and Google GLOP require additional runtime dependencies,
+which can be enabled using Maven profiles.
+
+To enable Gurobi:
+
+```bash
+mvn -Pgurobi clean package
+```
+
+To enable Google GLOP:
+
+```bash
+mvn -Pglop clean package
+```
+
+To enable both:
+
+```bash
+mvn -Pgurobi,glop clean package
+```
+
+Select the corresponding backend at runtime using
+`-Doptsolvx.solver=gurobi` or `-Doptsolvx.solver=glop`.
+
+Gurobi requires a valid Gurobi license. Google GLOP uses
+the native libraries provided by Google OR-Tools and does
+not require a commercial solver license.
+
+The Maven profiles enable the required dependencies but do not
+change the default solver. When running SBSCL from an IDE,
+activate the corresponding Maven profile and reload the project.
+
+Explicitly selecting an unavailable native backend results in an
+exception instead of silently switching to another solver.
+
+See [INSTALL.md](INSTALL.md#lp-solver) for further details.
+
+### Run the OptSolvX demo
+
+Run `org.simulator.optsolvx.OptSolvXDemo` from your IDE.
+
+The demo constructs and solves a small linear programming problem
+using the configured backend.
+
+### Enable debug logs
+
+Create the adapter with `debug = true`:
+
+```java
+LPSolverAdapter backend =
+        OptSolvXConfig.resolve(lpModel, System.getProperty("optsolvx.solver"));
+
+LPSolverAdapter solver =
+        new OptSolvXSolverAdapter(backend, true);
+```
+
+### SBML/FBC to LP bridge
+
+`FbaToOptSolvX` translates SBML models using FBC versions 1 and 2
+into linear programming problems:
+
+- Reactions are represented as LP variables.
+- Flux bounds define the variable bounds.
+- Stoichiometric mass balances define equality constraints (S·v = 0).
+- The active FBC objective defines the optimization direction
+  and objective coefficients.
+
+Mass balance constraints are constructed using a sparse representation
+of the stoichiometric coefficients in a single pass over the reactions.
+This reduces model construction overhead, particularly for large-scale
+metabolic models.
+
+The resulting LP model can be solved using any supported OptSolvX
+backend without changing the SBML/FBC translation.
+
+### Validation
+
+The OptSolvX integration is tested using unit tests, the official
+SBML FBC Test Suite, and genome-scale metabolic models from BiGG.
+
+All four backends have passed the 65 applicable SBML FBC test
+case and version combinations in previous validation runs.
+
+The original and optimized LP formulations have also been verified
+to be structurally identical for all 108 evaluated BiGG models.
+
+Known numerical limitations for larger metabolic models are
+documented in the bundled dependency documentation.
 ### Comparison to Similar Libraries
 
 To compare SBSCL to other simulation engines and to benchmark its predictions and results, a separate project, [SBSCL simulator comparison](https://github.com/matthiaskoenig/sbscl-simulator-comparison), is available.
@@ -124,6 +268,11 @@ The package structure in more detail:
 ## Troubleshooting
 
 Please e-mail any bugs, problems, suggestions, or issues regarding this library to the bug tracker at https://github.com/draeger-lab/SBSCL/issues
+
+### Note on XML parsers (JDK ≥ 17)
+
+SBSCL excludes legacy `xercesImpl`, `xml-apis`, and `xalan` (pulled transitively by `jlibsedml`) to avoid JAXP compatibility issues on modern JDKs (e.g., an `AbstractMethodError` during Log4j2 XML configuration).  
+If you rely on specific Xerces/Xalan features, please open an issue so we can provide an opt-in solution
 
 ## Licensing terms
 

@@ -1,0 +1,38 @@
+sequenceDiagram
+    actor U as User
+    participant R as SBMLReader
+    participant F as FluxBalanceAnalysis
+    participant B as FbaToOptSolvX
+    participant C as OptSolvXConfig
+    participant S as LP Solver Backend
+
+    U->>R: readSBML(file)
+    R-->>U: SBMLDocument
+
+    U->>F: new FluxBalanceAnalysis(document)
+    F->>B: fromSBML(document)
+
+    Note over B: Map reactions and flux bounds<br/>Build mass balance constraints (S·v = 0)<br/>Define the active objective
+
+    B-->>F: AbstractLPModel
+    F-->>U: FBA instance
+
+    U->>F: solve()
+    F->>C: resolve(lpModel, requested)
+    C-->>F: LPSolverAdapter
+
+    Note over S: Commons Math (default)<br/>or ojAlgo
+
+    F->>S: solve(lpModel)
+    S-->>F: LPSolution
+
+    Note over F: Store solution<br/>Check feasibility
+
+    F-->>U: true / false
+
+    opt Successful solution
+        U->>F: getObjectiveValue()
+        F-->>U: Objective value
+        U->>F: getSolution()
+        F-->>U: Reaction fluxes and objective value
+    end

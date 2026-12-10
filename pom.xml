@@ -314,6 +314,16 @@
         <role>developer</role>
       </roles>
     </developer>
+    <developer>
+      <name>Michael Gaas</name>
+      <id>xts-Michi</id>
+      <url>https://github.com/xts-Michi</url>
+      <organization>University of Tübingen</organization>
+      <timezone>Europe/Berlin</timezone>
+      <roles>
+        <role>developer</role>
+      </roles>
+    </developer>
   </developers>
 
   <contributors>
@@ -458,6 +468,14 @@
         </exclusion>
       </exclusions>
     </dependency>
+
+    <!--
+     Exclude legacy XML parser stack for compatibility with modern JDKs.
+     Reason: xercesImpl/xml-apis/xalan can shadow the JDK's JAXP on JDK 17/22
+         and trigger AbstractMethodError during Log4j2 XML configuration.
+     If anyone needs explicit Xerces/Xalan features, please open an issue.
+     (See SBSCL issue #91)
+    -->
     <dependency>
       <groupId>org.jlibsedml</groupId>
       <artifactId>jlibsedml</artifactId>
@@ -507,25 +525,11 @@
 
     <!-- LP solvers -->
     <dependency>
-      <groupId>scpsolver</groupId>
-      <artifactId>SCPSolver</artifactId>
-      <version>1.0v2</version>
-    </dependency>
-    <dependency>
-      <groupId>scpsolver</groupId>
-      <artifactId>GLPKSolverPack</artifactId>
-      <version>4.35v2</version>
-    </dependency>
-    <dependency>
-      <groupId>scpsolver</groupId>
-      <artifactId>LPSOLVESolverPack</artifactId>
-      <version>5.5.2.5</version>
-    </dependency>
-    <dependency>
       <groupId>kisao</groupId>
       <artifactId>libkisao</artifactId>
       <version>1.0.3.1-rc</version>
     </dependency>
+
     <!-- OMEX archive -->
     <dependency>
       <groupId>de.uni-rostock.sbi</groupId>
@@ -537,6 +541,14 @@
           <artifactId>junit</artifactId>
         </exclusion>
       </exclusions>
+    </dependency>
+
+    <!-- OptSolvX -->
+    <dependency>
+      <groupId>org.optsolvx</groupId>
+      <artifactId>optsolvx</artifactId>
+      <version>0.1.0-SNAPSHOT</version>
+      <classifier>jdk8</classifier>
     </dependency>
   </dependencies>
 
@@ -651,9 +663,12 @@
             <excludes>
               <exclude>org/simulator/examples/**</exclude>
             </excludes>
-            <testExcludes>
-              <testExclude>org/simulator/**</testExclude>
-            </testExcludes>
+            <!-- Include existing tests and OptSolvX integration tests -->
+            <testIncludes>
+              <testInclude>*.java</testInclude>
+              <testInclude>org/simulator/optsolvx/**/*.java</testInclude>
+              <testInclude>org/simulator/fba/FluxBalanceAnalysisConvertToCPLEXTest.java</testInclude>
+            </testIncludes>
           </configuration>
         </plugin>
 
@@ -818,6 +833,32 @@
       <properties>
         <javadoc.opts>-Xdoclint:none</javadoc.opts>
       </properties>
+    </profile>
+    <!-- Optional native LP solver backends -->
+    <profile>
+      <id>gurobi</id>
+      <dependencies>
+        <dependency>
+          <groupId>com.gurobi</groupId>
+          <artifactId>gurobi</artifactId>
+          <version>13.0.3</version>
+          <scope>runtime</scope>
+          <optional>true</optional>
+        </dependency>
+      </dependencies>
+    </profile>
+
+    <profile>
+      <id>glop</id>
+      <dependencies>
+        <dependency>
+          <groupId>com.google.ortools</groupId>
+          <artifactId>ortools-java</artifactId>
+          <version>9.14.6206</version>
+          <scope>runtime</scope>
+          <optional>true</optional>
+        </dependency>
+      </dependencies>
     </profile>
   </profiles>
   
