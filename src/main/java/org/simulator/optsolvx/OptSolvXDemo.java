@@ -37,9 +37,14 @@ public class OptSolvXDemo {
         // Finalize model
         model.build();
 
-        LPSolverAdapter backend = OptSolvXConfig.resolve(model, System.getProperty("optsolvx.solver"));
+        // This demo has no model preference. Validate the configured name explicitly.
+        LPSolverAdapter backend = OptSolvXConfig.resolve(model, OptSolvXConfig.getGlobalSolver());
 
         LPSolution sol = backend.solve(model);
+
+        if (sol == null || !sol.isFeasible()) {
+            throw new IllegalStateException("No feasible solution for the demo LP.");
+        }
 
         // Print result (expected optimum: x=3.0, y=0.5, objective=3.5)
         System.out.println("Variables: " + sol.getVariableValues());

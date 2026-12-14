@@ -52,21 +52,7 @@ import org.optsolvx.solver.OptSolvXConfig;
 import org.simulator.optsolvx.FbaToOptSolvX;
 
 /**
- * Support for Flux Balance Analysis (FBA).
- * <p>
- * This class provides implementation of fba using the information from the SBML fbc packages. This
- * solver implementation supports SBML models with FBC package versions 1 or 2.
- *
- * @author Andreas Dr&auml;ger
- * @author Ali Ebrahim
- * @author Shalin Shah
- * @author Matthias König
- * @since 1.5
- */
-
-
-/**
- * Flux Balance Analysis (FBA) using OptSolvX.
+ * Flux Balance Analysis (FBA) for SBML models with FBC version 1 or 2.
  *
  * <p>Translates SBML/FBC models into linear programming problems
  * using {@link FbaToOptSolvX} and solves them through an interchangeable
@@ -74,6 +60,13 @@ import org.simulator.optsolvx.FbaToOptSolvX;
  *
  * <p>Equal lower and upper flux bounds are supported directly,
  * without the former SCPSolver-specific epsilon adjustment.</p>
+ *
+ * @author Andreas Dr&auml;ger
+ * @author Ali Ebrahim
+ * @author Shalin Shah
+ * @author Matthias König
+ * @author Michael Gaas
+ * @since 1.5
  */
 public class FluxBalanceAnalysis {
 
@@ -148,17 +141,29 @@ public class FluxBalanceAnalysis {
 
     /**
      * Solve the built LP via OptSolvX.
-     * <p>Backend is resolved via {@link OptSolvXConfig} using (in order): explicit override
-     * (system property {@code -Doptsolvx.solver}), per-model preference, and a built-in default.</p>
+     * <p>Selection order is the JVM property {@code optsolvx.solver}, the environment
+     * variable {@code OPTSOLVX_SOLVER}, model preference, then the global OptSolvX
+     * setting (default Commons Math). Unknown names are rejected.</p>
      *
      * Each call invalidates the previous result, including when a backend throws.
      *
      * @return true for a feasible result with a finite objective and all reaction fluxes.
-     * @throws NullPointerException if something goes wrong internally.
+     * @throws IllegalArgumentException if the configured solver name is unknown
+     * @throws IllegalStateException if an optional backend cannot be loaded
      */
     public boolean solve() throws NullPointerException {
         lpSolution = null;
-        final String requested = System.getProperty("optsolvx.solver");
+        String requested = System.getProperty(OptSolvXConfig.PROP);
+        if (requested == null || requested.isEmpty()) {
+            requested = System.getenv(OptSolvXConfig.ENV);
+        }
+        if (requested == null || requested.isEmpty()) {
+            requested = lpModel.getPreferredSolver();
+        }
+        if (requested == null || requested.isEmpty()) {
+            // Validate global names too, bypassing the resolver's implicit fallback.
+            requested = OptSolvXConfig.getGlobalSolver();
+        }
         final LPSolverAdapter backend = OptSolvXConfig.resolve(lpModel, requested);
         logger.info(format(
                 "FBA: resolved OptSolvX backend={0} (requested={1})",

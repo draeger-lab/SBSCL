@@ -17,6 +17,7 @@ import org.simulator.fba.FluxBalanceAnalysis;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -150,6 +151,34 @@ class FluxBalanceAnalysisApiTest {
         assertThrows(IllegalArgumentException.class, () -> FbaToOptSolvX.fromSBML(doc));
         plugin.setActiveObjective("unknown");
         assertThrows(IllegalArgumentException.class, () -> FbaToOptSolvX.fromSBML(doc));
+    }
+
+    @Test
+    void propertyOverridesEnvironmentAndEmptyPropertyDefersToIt() throws Exception {
+        checkSelection("", "invalid-environment", "Unknown solver");
+        checkSelection("oj", "invalid-environment", "backend=OjAlgoSolver");
+        checkSelection("", "cm", "backend=CommonsMathSolver");
+    }
+
+    private static void checkSelection(String property, String environment, String expected)
+            throws Exception {
+        ProcessBuilder builder = new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Doptsolvx.solver=" + property, "-cp", System.getProperty("java.class.path"),
+                FluxBalanceAnalysisApiTest.class.getName());
+        builder.environment().put("OPTSOLVX_SOLVER", environment);
+        Process process = builder.redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, process.waitFor(), output);
+        assertTrue(output.contains(expected), output);
+    }
+
+    public static void main(String[] args) throws Exception {
+        try {
+            assertTrue(new FluxBalanceAnalysis(document()).solve());
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
     }
 
     private static SBMLDocument document() throws Exception {
