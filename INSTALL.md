@@ -184,9 +184,10 @@ Choose one of the following options:
 -Doptsolvx.solver=glop
 ```
 
-Alternatively, set the environment variable `OPTSOLVX_SOLVER`.
-
-Apache Commons Math remains the default backend.
+If the property is absent or empty, SBSCL checks `OPTSOLVX_SOLVER`,
+then the model preference and the global OptSolvX setting. Apache
+Commons Math remains the default. Unknown names raise
+`IllegalArgumentException`. See [solver selection](README.md#solver-selection).
 
 Solver selection does not automatically add missing runtime
 dependencies. Explicitly selecting an unavailable native backend

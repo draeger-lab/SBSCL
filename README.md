@@ -128,18 +128,18 @@ The following LP solver backends are available:
 | Gurobi | `gurobi` | `gurobi` |
 | Google GLOP | `glop` | `glop` |
 
-The backend can be selected using the JVM system property
-`optsolvx.solver`. For example:
+For each call to `FluxBalanceAnalysis.solve()`, the first non-empty
+choice wins.
 
-```bash
--Doptsolvx.solver=commons-math
-```
+1. JVM property, for example `-Doptsolvx.solver=ojalgo`
+2. Environment variable `OPTSOLVX_SOLVER`
+3. The LP model's preferred solver, if set
+4. The global OptSolvX setting, which defaults to Commons Math
 
-Alternatively, set the environment variable `OPTSOLVX_SOLVER`
-to the desired backend name.
-
-An explicit unknown solver name results in an
-`IllegalArgumentException`.
+OptSolvX caches its global setting. In a fresh JVM without an override
+it also reads the `solver` key in `~/.optsolvx/config.properties`.
+Unknown solver names raise `IllegalArgumentException`. A failed backend
+is never replaced automatically.
 
 ### Optional native solver backends
 
@@ -184,16 +184,17 @@ See [INSTALL.md](INSTALL.md#lp-solver) for further details.
 
 Run `org.simulator.optsolvx.OptSolvXDemo` from your IDE.
 
-The demo constructs and solves a small linear programming problem
-using the configured backend.
+The demo uses the global OptSolvX setting in a fresh JVM. The expected
+maximum is 3.5 at x = 3 and y = 0.5. The public entry point remains
+available under its original package.
 
 ### Enable debug logs
 
-Create the adapter with `debug = true`:
+For an explicit solver choice, create the adapter with `debug = true`:
 
 ```java
 LPSolverAdapter backend =
-        OptSolvXConfig.resolve(lpModel, System.getProperty("optsolvx.solver"));
+        OptSolvXConfig.resolve(lpModel, "commons-math");
 
 LPSolverAdapter solver =
         new OptSolvXSolverAdapter(backend, true);
@@ -215,8 +216,27 @@ of the stoichiometric coefficients in a single pass over the reactions.
 This reduces model construction overhead, particularly for large-scale
 metabolic models.
 
+Reactants contribute negative terms and products contribute positive
+terms. Each species reference must resolve before boundary species are
+excluded. Repeated terms are combined and empty balances (0 = 0) omitted.
+The bridge retains its existing treatment of a missing `boundaryCondition`
+as an internal row candidate. This does not establish SBML validity.
+Validate required attributes before interpreting results.
+
 The resulting LP model can be solved using any supported OptSolvX
 backend without changing the SBML/FBC translation.
+
+### Reading FBA results
+
+Check that `solve()` returns `true` before reading fluxes. A result must
+be feasible and contain a finite objective and every finite reaction flux.
+Each attempt invalidates the previous result, including when selection or
+execution throws. Without a current result, `getObjectiveValue()`,
+`getValue(id)`, `getValues()` and `getSolution()` throw
+`NullPointerException`. An unknown reaction ID also raises this exception.
+A real zero flux remains zero. `getValues()` follows SBML reaction order.
+`getSolution()` includes the objective keyed by `getActiveObjective()`,
+which remains available independently of solver success.
 
 ### Validation
 
