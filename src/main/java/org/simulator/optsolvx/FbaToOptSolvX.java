@@ -80,6 +80,9 @@ public final class FbaToOptSolvX {
 
         for (Reaction r : reactions) {
             String rid = r.getId();
+            if (!r.isSetId() || lb.containsKey(rid)) {
+                throw new IllegalArgumentException("Missing or duplicate reaction ID: " + rid);
+            }
             // Infer missing bounds from reaction reversibility.
             double lower = (isFbcV1 || isFbcV2) && r.getReversible()
                     ? Double.NEGATIVE_INFINITY
@@ -156,6 +159,9 @@ public final class FbaToOptSolvX {
                             "Unknown reaction reference in flux bound: " + rid);
                 }
 
+                if (!fb.isSetOperation() || !fb.isSetValue()) {
+                    throw new IllegalArgumentException("Incomplete flux bound for reaction " + rid);
+                }
                 double value = fb.getValue();
 
                 switch (fb.getOperation()) {
@@ -173,8 +179,8 @@ public final class FbaToOptSolvX {
                         break;
 
                     default:
-                        LOGGER.warning(
-                                "FBC v1: Unsupported FluxBound operation on " + rid);
+                        throw new IllegalArgumentException(
+                                "Unsupported flux bound operation for reaction " + rid);
                 }
             }
 
@@ -212,6 +218,9 @@ public final class FbaToOptSolvX {
                 new LinkedHashMap<>();
 
         for (Species s : speciesList) {
+            if (!s.isSetId()) {
+                throw new IllegalArgumentException("Missing species ID.");
+            }
             if (!(s.isSetBoundaryCondition() && s.getBoundaryCondition())) {
                 speciesCoefficients.put(
                         s.getId(), new LinkedHashMap<>());
@@ -222,26 +231,11 @@ public final class FbaToOptSolvX {
         for (Reaction r : reactions) {
             final String rid = r.getId();
 
-            // Reactants contribute negative stoichiometry.
             for (SpeciesReference sr : r.getListOfReactants()) {
-                Map<String, Double> coeffs =
-                        speciesCoefficients.get(sr.getSpecies());
-
-                if (coeffs != null) {
-                    double sum = coeffs.getOrDefault(rid, 0.0d);
-                    coeffs.put(rid, sum - stoich(sr, interpreter));
-                }
+                addTerm(m, speciesCoefficients, rid, sr, -1d, interpreter);
             }
-
-            // Products contribute positive stoichiometry.
             for (SpeciesReference sr : r.getListOfProducts()) {
-                Map<String, Double> coeffs =
-                        speciesCoefficients.get(sr.getSpecies());
-
-                if (coeffs != null) {
-                    double sum = coeffs.getOrDefault(rid, 0.0d);
-                    coeffs.put(rid, sum + stoich(sr, interpreter));
-                }
+                addTerm(m, speciesCoefficients, rid, sr, 1d, interpreter);
             }
         }
 
@@ -272,44 +266,42 @@ public final class FbaToOptSolvX {
 
         if (mp != null && mp.isSetActiveObjective()) {
             Objective o = mp.getActiveObjectiveInstance();
-            if (o != null) {
-                // Direction
-                Objective.Type t = o.getType();
-                if (t == Objective.Type.MINIMIZE) {
-                    dir = OptimizationDirection.MINIMIZE;
-                } else if (t == Objective.Type.MAXIMIZE) {
-                    dir = OptimizationDirection.MAXIMIZE;
+            if (o == null || !o.isSetType() || o.getFluxObjectiveCount() == 0) {
+                throw new IllegalArgumentException("Invalid active objective: " + mp.getActiveObjective());
+            }
+            dir = o.getType() == Objective.Type.MINIMIZE
+                    ? OptimizationDirection.MINIMIZE : OptimizationDirection.MAXIMIZE;
+
+            // Coefficients
+            for (FluxObjective fo : o.getListOfFluxObjectives()) {
+                String rid = fo.getReaction();
+
+                // Validate the referenced reaction.
+                if (rid == null || !lb.containsKey(rid)) {
+                    throw new IllegalArgumentException(
+                            "Unknown reaction reference in objective: " + rid);
                 }
-                // Coefficients
-                for (FluxObjective fo : o.getListOfFluxObjectives()) {
-                    String rid = fo.getReaction();
 
-                    // Validate the referenced reaction.
-                    if (rid == null || !lb.containsKey(rid)) {
-                        throw new IllegalArgumentException(
-                                "Unknown reaction reference in objective: " + rid);
-                    }
-
-                    double coefficient = fo.getCoefficient();
-
-                    // Reject non-finite objective coefficients.
-                    if (!Double.isFinite(coefficient)) {
-                        throw new IllegalArgumentException(
-                                "Non-finite objective coefficient for reaction " + rid + ".");
-                    }
-
-                    // Accumulate coefficients and reject numerical overflow.
-                    double combined = obj.getOrDefault(rid, 0.0d) + coefficient;
-
-                    if (!Double.isFinite(combined)) {
-                        throw new IllegalArgumentException(
-                                "Objective coefficient overflow for reaction " + rid + ".");
-                    }
-
-                    obj.put(rid, combined);
+                if (!fo.isSetCoefficient()) {
+                    throw new IllegalArgumentException("Missing objective coefficient for " + rid);
                 }
-            } else {
-                LOGGER.warning("No active FBC Objective instance set; using empty objective.");
+                double coefficient = fo.getCoefficient();
+
+                // Reject non-finite objective coefficients.
+                if (!Double.isFinite(coefficient)) {
+                    throw new IllegalArgumentException(
+                            "Non-finite objective coefficient for reaction " + rid + ".");
+                }
+
+                // Accumulate coefficients and reject numerical overflow.
+                double combined = obj.getOrDefault(rid, 0.0d) + coefficient;
+
+                if (!Double.isFinite(combined)) {
+                    throw new IllegalArgumentException(
+                            "Objective coefficient overflow for reaction " + rid + ".");
+                }
+
+                obj.put(rid, combined);
             }
         } else {
             LOGGER.warning("FBC Objective not set; using empty objective (objective=0).");
@@ -342,8 +334,9 @@ public final class FbaToOptSolvX {
     private static double valueOf(
             Parameter p, SBMLinterpreter interpreter) {
 
-        if (p == null) {
-            return 0.0d;
+        if (!p.isSetValue() && p.getModel().getInitialAssignmentBySymbol(p.getId()) == null
+                && p.getModel().getAssignmentRuleByVariable(p.getId()) == null) {
+            throw new IllegalArgumentException("Undefined flux bound: " + p.getId());
         }
 
         double value = interpreter.getCurrentValueOf(p.getId());
@@ -361,15 +354,29 @@ public final class FbaToOptSolvX {
         return (v != null) ? v.doubleValue() : def;
     }
 
+    private static void addTerm(Model model, Map<String, Map<String, Double>> rows,
+            String reaction, SpeciesReference reference, double sign, SBMLinterpreter interpreter) {
+        String species = reference.getSpecies();
+        if (!reference.isSetSpecies() || !model.containsSpecies(species)) {
+            throw new IllegalArgumentException(
+                    "Invalid species reference in reaction " + reaction + ": " + species);
+        }
+        Map<String, Double> row = rows.get(species);
+        if (row == null) {
+            return; // Resolved boundary species.
+        }
+        double sum = row.getOrDefault(reaction, 0d) + sign * stoich(reference, interpreter);
+        if (!Double.isFinite(sum)) {
+            throw new IllegalArgumentException("Stoichiometry overflow in reaction " + reaction);
+        }
+        row.put(reaction, sum);
+    }
+
     /**
      * Returns the evaluated stoichiometric coefficient.
      */
     private static double stoich(
             SpeciesReference sr, SBMLinterpreter interpreter) {
-
-        if (sr == null) {
-            return 0.0d;
-        }
 
         double value;
 

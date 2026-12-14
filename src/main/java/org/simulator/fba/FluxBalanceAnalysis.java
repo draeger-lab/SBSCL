@@ -116,7 +116,8 @@ public class FluxBalanceAnalysis {
         // Determine FBC plugin and active objective (kept for API parity).
         final String fbcNSv1 = FBCConstants.getNamespaceURI(doc.getLevel(), doc.getVersion(), 1);
         final String fbcNSv2 = FBCConstants.getNamespaceURI(doc.getLevel(), doc.getVersion(), 2);
-        final int fbcVersion = model.getExtension(FBCConstants.shortLabel).getPackageVersion();
+        var extension = model.getExtension(FBCConstants.shortLabel);
+        final int fbcVersion = extension == null ? 0 : extension.getPackageVersion();
 
         final FBCModelPlugin mPlug;
         if (fbcVersion == 2) {

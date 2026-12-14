@@ -1,6 +1,8 @@
 package org.simulator.optsolvx;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.optsolvx.model.AbstractLPModel;
 import org.optsolvx.model.Constraint;
 import org.sbml.jsbml.*;
@@ -112,6 +114,24 @@ public class SparseMassBalanceTests {
         assertEquals(-4.0d,
                 lp.getConstraint("mb_A")
                   .getCoefficients().get("R1"), EPS);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,missing", "false,missing", "true,", "false,"})
+    void invalidReferencesCannotDisappearFromBalances(boolean reactant, String species) {
+        SBMLDocument doc = createDocument();
+        Reaction reaction = doc.getModel().createReaction("R_bad");
+        reaction.setReversible(false);
+        reaction.setFast(false);
+        SpeciesReference sr = reactant ? reaction.createReactant() : reaction.createProduct();
+        sr.setConstant(true);
+        sr.setStoichiometry(1d);
+        if (species != null) {
+            sr.setSpecies(species);
+        }
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> FbaToOptSolvX.fromSBML(doc));
+        assertTrue(error.getMessage().contains("R_bad"));
     }
 
     private static SBMLDocument createDocument() {
