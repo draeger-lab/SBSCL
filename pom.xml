@@ -546,7 +546,7 @@
   <!-- =================================================================== -->
 
   <!-- To build the project run: -->
-  <!-- mvn clean compile package assembly:single -->
+  <!-- mvn clean package -->
 
   <build>
     <!--<finalName>${project.artifactId}-${project.version}</finalName>-->
@@ -657,7 +657,7 @@
           </configuration>
         </plugin>
 
-        <!-- Assemble executable JAR -->
+        <!-- Assemble executable fat JAR (jar-with-dependencies) -->
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-assembly-plugin</artifactId>
@@ -672,21 +672,19 @@
             <descriptorRefs>
               <descriptorRef>jar-with-dependencies</descriptorRef>
             </descriptorRefs>
-            <finalName>${project.artifactId}-${project.version}</finalName>
-            <appendAssemblyId>false</appendAssemblyId>
-            <descriptors>
-              <descriptor>src/assembly/assembly.xml</descriptor> <!-- Fixed deprecated tag -->
-            </descriptors>
+            <appendAssemblyId>true</appendAssemblyId>
           </configuration>
           <executions>
             <execution>
-              <id>make-assembly</id> <!-- this is used for inheritance merges -->
+              <id>make-jar-with-dependencies</id> <!-- this is used for inheritance merges -->
               <phase>package</phase> <!-- bind to the packaging phase -->
               <goals>
-                <!-- This will create a JAR with all dependencies -->
-                <!-- mvn clean compile package assembly:single -->
+                <!-- This creates and attaches the fat JAR with the jar-with-dependencies classifier -->
                 <goal>single</goal>
               </goals>
+              <configuration>
+                <attach>true</attach>
+              </configuration>
             </execution>
           </executions>
         </plugin>
@@ -794,6 +792,14 @@
       </plugins>
     </pluginManagement>
 
+    <plugins>
+      <!-- Produce and attach the fat JAR (jar-with-dependencies) during package/install/deploy -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-assembly-plugin</artifactId>
+      </plugin>
+    </plugins>
+
     <!-- Resources copied by resources plug-in. Note that mvn site needs to run before mvn install to
     make sure the website code exists inside target/site folder -->
     <resources>
@@ -818,6 +824,36 @@
       <properties>
         <javadoc.opts>-Xdoclint:none</javadoc.opts>
       </properties>
+    </profile>
+
+    <!-- Build optional distribution ZIP (src/assembly/assembly.xml) without attaching to Maven Central deploy -->
+    <profile>
+      <id>distribution</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-assembly-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>make-distribution-zip</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>single</goal>
+                </goals>
+                <configuration>
+                  <descriptorRefs combine.self="override" />
+                  <descriptors>
+                    <descriptor>src/assembly/assembly.xml</descriptor>
+                  </descriptors>
+                  <appendAssemblyId>true</appendAssemblyId>
+                  <attach>false</attach>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
     </profile>
   </profiles>
   
