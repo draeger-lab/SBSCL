@@ -91,11 +91,6 @@ public class FluxBalanceAnalysis {
     private LPSolution lpSolution;
 
     /**
-     * reaction id -> index (kept for array-based getters in original API).
-     */
-    private final Map<String, Integer> reaction2Index = new LinkedHashMap<>();
-
-    /**
      * Reactions in stable SBML order.
      */
     private final List<String> reactionsOrdered = new ArrayList<>();
@@ -138,11 +133,10 @@ public class FluxBalanceAnalysis {
         }
         this.activeObjective = objective.getId();
 
-        // Preserve reaction order and index mapping for API methods.
+        // Preserve reaction order for API methods.
         for (int i = 0; i < model.getReactionCount(); i++) {
             Reaction r = model.getReaction(i);
             reactionsOrdered.add(r.getId());
-            reaction2Index.put(r.getId(), i);
         }
 
         // SBML/FBC -> OptSolvX LP model (bridge keeps all biological semantics out of this class).
@@ -157,17 +151,36 @@ public class FluxBalanceAnalysis {
      * <p>Backend is resolved via {@link OptSolvXConfig} using (in order): explicit override
      * (system property {@code -Doptsolvx.solver}), per-model preference, and a built-in default.</p>
      *
-     * @return true if a feasible solution is available.
+     * Each call invalidates the previous result, including when a backend throws.
+     *
+     * @return true for a feasible result with a finite objective and all reaction fluxes.
      * @throws NullPointerException if something goes wrong internally.
      */
     public boolean solve() throws NullPointerException {
+        lpSolution = null;
         final String requested = System.getProperty("optsolvx.solver");
         final LPSolverAdapter backend = OptSolvXConfig.resolve(lpModel, requested);
         logger.info(format(
                 "FBA: resolved OptSolvX backend={0} (requested={1})",
                 backend.getClass().getSimpleName(), requested));
-        this.lpSolution = backend.solve(lpModel);
-        return lpSolution != null && lpSolution.isFeasible();
+        LPSolution result = backend.solve(lpModel);
+        if (result == null || !result.isFeasible() || !Double.isFinite(result.getObjectiveValue())
+                || result.getVariableValues() == null) {
+            return false;
+        }
+
+        // Publish a snapshot only after every reaction has a finite flux.
+        Map<String, Double> fluxes = new LinkedHashMap<>();
+        for (String id : reactionsOrdered) {
+            Double value = result.getVariableValues().get(id);
+            if (value == null || !Double.isFinite(value)) {
+                logger.warning(format("FBA: missing or non-finite flux for reaction {0}", id));
+                return false;
+            }
+            fluxes.put(id, value);
+        }
+        lpSolution = new LPSolution(fluxes, result.getObjectiveValue(), true);
+        return true;
     }
 
     /**
@@ -205,8 +218,7 @@ public class FluxBalanceAnalysis {
         }
         final double[] vals = new double[reactionsOrdered.size()];
         for (int i = 0; i < reactionsOrdered.size(); i++) {
-            final Double v = lpSolution.getVariableValues().get(reactionsOrdered.get(i));
-            vals[i] = (v == null) ? 0.0d : v.doubleValue();
+            vals[i] = getValue(reactionsOrdered.get(i));
         }
         return vals;
     }
@@ -220,10 +232,7 @@ public class FluxBalanceAnalysis {
         }
         final Map<String, Double> map = new LinkedHashMap<>();
         map.put(activeObjective, getObjectiveValue());
-        for (String rid : reactionsOrdered) {
-            final Double v = lpSolution.getVariableValues().get(rid);
-            map.put(rid, (v == null) ? 0.0d : v.doubleValue());
-        }
+        map.putAll(lpSolution.getVariableValues());
         return map;
     }
 

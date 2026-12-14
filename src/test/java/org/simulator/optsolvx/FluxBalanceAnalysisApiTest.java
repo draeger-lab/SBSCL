@@ -1,20 +1,115 @@
 package org.simulator.optsolvx;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.optsolvx.model.OptimizationDirection;
+import org.optsolvx.solver.LPSolution;
+import org.optsolvx.solver.OptSolvXConfig;
+import org.optsolvx.solver.SolverRegistry;
 import org.sbml.jsbml.SBMLDocument;
 import org.sbml.jsbml.SBMLReader;
 import org.sbml.jsbml.ext.fbc.FBCModelPlugin;
+import org.sbml.jsbml.ext.fbc.FBCReactionPlugin;
 import org.sbml.jsbml.ext.fbc.Objective;
 import org.simulator.fba.FluxBalanceAnalysis;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@ResourceLock(Resources.SYSTEM_PROPERTIES)
 class FluxBalanceAnalysisApiTest {
+
+    private final String previous = System.getProperty(OptSolvXConfig.PROP);
+
+    @AfterEach
+    void restoreSelection() {
+        if (previous == null) {
+            System.clearProperty(OptSolvXConfig.PROP);
+        } else {
+            System.setProperty(OptSolvXConfig.PROP, previous);
+        }
+    }
+
+    private static void assertUnavailable(FluxBalanceAnalysis fba) {
+        assertThrows(NullPointerException.class, fba::getObjectiveValue);
+        assertThrows(NullPointerException.class, () -> fba.getValue("R_out"));
+        assertThrows(NullPointerException.class, fba::getValues);
+        assertThrows(NullPointerException.class, fba::getSolution);
+        assertEquals("obj", fba.getActiveObjective());
+    }
+
+    @Test
+    void failedResolutionDiscardsPreviousSolution() throws Exception {
+        FluxBalanceAnalysis fba = new FluxBalanceAnalysis(document());
+        assertUnavailable(fba);
+        System.setProperty(OptSolvXConfig.PROP, "cm");
+        assertTrue(fba.solve());
+        assertArrayEquals(new double[]{10d, 10d, 0d}, fba.getValues(), 1e-6d);
+        assertEquals(10d, fba.getSolution().get("obj"), 1e-6d);
+        System.setProperty(OptSolvXConfig.PROP, "missing-backend");
+        assertThrows(IllegalArgumentException.class, fba::solve);
+        assertUnavailable(fba);
+    }
+
+    @Test
+    void infeasibleCommonsMathResultHasNoReadablePlaceholders() throws Exception {
+        SBMLDocument doc = document();
+        var out = doc.getModel().getReaction("R_out");
+        out.getReactant(0).setStoichiometry(2d);
+        var bounds = (FBCReactionPlugin) out.getPlugin("fbc");
+        bounds.setLowerFluxBound("ub");
+        System.setProperty(OptSolvXConfig.PROP, "commons-math");
+        FluxBalanceAnalysis fba = new FluxBalanceAnalysis(doc);
+        assertFalse(fba.solve());
+        assertUnavailable(fba);
+    }
+
+    @Test
+    void onlyPublishCompleteFiniteResultsAndSnapshotTheirFluxes() throws Exception {
+        FluxBalanceAnalysis fba = new FluxBalanceAnalysis(document());
+        var values = new HashMap<>(Map.of("R_in", 2d, "R_out", 2d, "R_zero", 0d));
+        String name = "sbscl-result-test";
+        System.setProperty(OptSolvXConfig.PROP, name);
+        SolverRegistry.register(name, () -> model -> new LPSolution(values, 2d, true));
+        assertTrue(fba.solve());
+        values.remove("R_zero");
+        assertEquals(0d, fba.getValue("R_zero"));
+        assertFalse(fba.solve());
+        assertUnavailable(fba);
+        for (Double bad : new Double[]{null, Double.NaN, Double.POSITIVE_INFINITY,
+                Double.NEGATIVE_INFINITY}) {
+            values.put("R_zero", bad);
+            assertFalse(fba.solve());
+            assertUnavailable(fba);
+        }
+        values.put("R_zero", 0d);
+        SolverRegistry.register(name, () -> model -> new LPSolution(values, Double.NaN, true));
+        assertFalse(fba.solve());
+        SolverRegistry.register(name, () -> model -> null);
+        assertFalse(fba.solve());
+        SolverRegistry.register(name, () -> model -> new LPSolution(null, 2d, true));
+        assertFalse(fba.solve());
+        assertUnavailable(fba);
+    }
+
+    @Test
+    void throwingBackendDiscardsPreviousSolution() throws Exception {
+        FluxBalanceAnalysis fba = new FluxBalanceAnalysis(document());
+        System.setProperty(OptSolvXConfig.PROP, "oj");
+        assertTrue(fba.solve());
+        SolverRegistry.register("sbscl-exception-test", () -> model -> {
+            throw new IllegalStateException("Backend unavailable");
+        });
+        System.setProperty(OptSolvXConfig.PROP, "sbscl-exception-test");
+        assertThrows(IllegalStateException.class, fba::solve);
+        assertUnavailable(fba);
+    }
 
     @Test
     void activeMinimizationUsesBothSignedTerms() throws Exception {
