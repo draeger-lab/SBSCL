@@ -13,6 +13,7 @@ public class LSODAContext {
     private LSODAOptions opt;
     public Object nslast;
     private LSODACommon common;
+    private boolean[] constantComponents;
 
     public LSODAContext() {
     
@@ -39,6 +40,7 @@ public class LSODAContext {
         this.neq = ctx.neq;
         this.opt = ctx.opt;
         this.common = common;
+        this.constantComponents = ctx.constantComponents;
     }
 
     public int getNeq() {
@@ -143,5 +145,13 @@ public class LSODAContext {
 
     public void setNslast(Object nslast) {
         this.nslast = nslast;
+    }
+
+    public boolean[] getConstantComponents() {
+        return constantComponents;
+    }
+
+    public void setConstantComponents(boolean[] constantComponents) {
+        this.constantComponents = constantComponents;
     }
 }

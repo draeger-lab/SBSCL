@@ -166,6 +166,9 @@ public class ASTNodeValue {
   public ASTNodeValue(EquationSystem eqnSystem, ASTNodeInterpreter interpreter, ASTNode node) {
     this(interpreter, node);
     this.eqnSystem = eqnSystem;
+    if ((eqnSystem != null) && (nodeType == ASTNode.Type.FUNCTION_RATE_OF)) {
+      eqnSystem.setContainsRateOf(true);
+    }
   }
 
   /**

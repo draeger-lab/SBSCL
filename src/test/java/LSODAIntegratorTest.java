@@ -1390,7 +1390,7 @@ public class LSODAIntegratorTest {
 
         assertThrows(IllegalArgumentException.class, () -> {
             LSODAIntegrator.dgesl(coefficientMatrix, numberOfEquations, pivotArray, rightHandSide, 0);
-        }, "Matrix is singular or nearly singular at index 2");
+        }, "Matrix is singular at index 2");
     }
 
     /* Solving for an identity matrix */
