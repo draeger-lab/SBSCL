@@ -140,6 +140,34 @@ class FluxBalanceAnalysisApiTest {
     }
 
     @Test
+    void emptyActiveObjectiveRemainsCompatible() throws Exception {
+        SBMLDocument doc = document();
+        var plugin = (FBCModelPlugin) doc.getModel().getPlugin("fbc");
+        var objective = plugin.getActiveObjectiveInstance();
+        objective.getListOfFluxObjectives().clear();
+
+        assertEquals(0, objective.getFluxObjectiveCount());
+
+        var lp = FbaToOptSolvX.fromSBML(doc);
+        assertTrue(lp.getObjectiveCoefficients().values().stream()
+                .allMatch(coefficient -> coefficient == 0d));
+
+        System.setProperty(OptSolvXConfig.PROP, "commons-math");
+
+        FluxBalanceAnalysis fba = new FluxBalanceAnalysis(doc);
+        assertTrue(fba.solve());
+        assertEquals(0d, fba.getObjectiveValue(), 1e-6d);
+        assertEquals("obj", fba.getActiveObjective());
+
+        double[] fluxes = fba.getValues();
+        assertEquals(3, fluxes.length);
+
+        for (double flux : fluxes) {
+            assertTrue(Double.isFinite(flux));
+        }
+    }
+
+    @Test
     void malformedActiveObjectiveIsRejected() throws Exception {
         SBMLDocument doc = document();
         var plugin = (FBCModelPlugin) doc.getModel().getPlugin("fbc");

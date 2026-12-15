@@ -266,8 +266,13 @@ public final class FbaToOptSolvX {
 
         if (mp != null && mp.isSetActiveObjective()) {
             Objective o = mp.getActiveObjectiveInstance();
-            if (o == null || !o.isSetType() || o.getFluxObjectiveCount() == 0) {
+            if (o == null || !o.isSetType()) {
                 throw new IllegalArgumentException("Invalid active objective: " + mp.getActiveObjective());
+            }
+
+            if (o.getFluxObjectiveCount() == 0) {
+                LOGGER.warning("Empty active FBC objective: " + o.getId()
+                        + "; using a constant zero objective for compatibility.");
             }
             dir = o.getType() == Objective.Type.MINIMIZE
                     ? OptimizationDirection.MINIMIZE : OptimizationDirection.MAXIMIZE;

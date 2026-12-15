@@ -223,6 +223,18 @@ The bridge retains its existing treatment of a missing `boundaryCondition`
 as an internal row candidate. This does not establish SBML validity.
 Validate required attributes before interpreting results.
 
+For backward compatibility, a resolvable active FBC objective with
+a defined optimization direction but no objective terms is interpreted
+as a constant zero objective. A warning is logged in this case.
+This compatibility behavior does not imply SBML/FBC specification
+compliance. All variable bounds and mass-balance constraints remain
+enforced.
+
+The resulting LP model can be solved using any supported OptSolvX
+backend without changing the SBML/FBC translation.
+
+### Reading FBA results
+
 The resulting LP model can be solved using any supported OptSolvX
 backend without changing the SBML/FBC translation.
 
