@@ -2,8 +2,6 @@ package org.simulator.math.odes.LSODA;
 
 import java.util.Arrays;
 import java.util.Map;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import org.apache.commons.math.ode.DerivativeException;
 import org.apache.commons.math.ode.FirstOrderDifferentialEquations;
 import org.simulator.math.Mathematics;
@@ -14,13 +12,15 @@ import org.simulator.math.odes.EventDESystem;
 import org.simulator.math.odes.FastProcessDESystem;
 import org.simulator.math.odes.exception.*;
 import org.simulator.sbml.EquationSystem;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
 
     /*
      * Logger for this class
      */
-    private static final Logger logger = Logger.getLogger(LSODAIntegrator.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(LSODAIntegrator.class);
 
     /*
      * LSODAContext variable
@@ -113,7 +113,7 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
     }
 
     /**
-     * Marks the state entries of an SBML model that are declared constant.  
+     * Marks the state entries of an SBML model that are declared constant.
      * Their Jacobian columns are exactly zero, so {@link #prja} skips them.
      * Perturbing them instead can flip a discontinuity (e.g. a piecewise on a constant switch)
      * and, through pivoting, leave round-off in a value that must stay exact.
@@ -2136,7 +2136,7 @@ public class LSODAIntegrator extends AdaptiveStepsizeIntegrator {
         // Setting Default Absolute Tolerance
         if((defaultTol) && (ctx.getState() == 1)) {
 
-            logger.log(Level.INFO, "Setting Default tolerance");
+            logger.info("Setting Default tolerance");
 
             double[] atol = new double[ctx.getNeq()];
             double[] rtol = new double[ctx.getNeq()];
