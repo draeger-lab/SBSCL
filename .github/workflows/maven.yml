@@ -29,3 +29,10 @@ jobs:
 
       - name: Build and Test with Maven
         run: mvn --batch-mode clean verify
+
+      - name: Test optional GLOP backend
+        run: >-
+          mvn --batch-mode -Pglop
+          -Doptsolvx.test.glop=true
+          -Dtest=OptSolvXConfigSelectionTest,OptSolvXSolverAdapterTest
+          test

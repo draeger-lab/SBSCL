@@ -1,5 +1,17 @@
 #!/bin/bash
 
-DIR=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
+# Run a single SBML Test Suite case using LSODA.
+(
+    set -e
 
-java -cp $DIR/../../../src/lib/sbml_test_runner_wrapper/GLPKSolverPack-4.35v2.jar:$DIR/../../../target/classes/:$DIR/../../../src/lib/sbml_test_runner_wrapper/* org.testsuite.SBMLTestSuiteRunnerWrapper_LSODA $1 $2 $3 $4 $5
+    ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+    CLASSPATH_FILE="$ROOT/target/runtime-classpath.txt"
+
+    if [ ! -f "$CLASSPATH_FILE" ]; then
+        echo "Missing runtime classpath. Build SBSCL and generate the Maven classpath first." >&2
+        exit 1
+    fi
+
+    java -cp "$ROOT/target/classes:$(cat "$CLASSPATH_FILE")" \
+        org.testsuite.SBMLTestSuiteRunnerWrapper_LSODA "$@"
+)

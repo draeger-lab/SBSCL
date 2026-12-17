@@ -41,12 +41,11 @@ import org.sbml.jsbml.validator.ModelOverdeterminedException;
 import org.simulator.fba.FluxBalanceAnalysis;
 
 /**
- * A simple test class to demonstrate the capabilities of the FBA implementation in Simulation Core
- * Library. This is based on an installation of
- * <a href="http://www.ibm.com/software/commerce/optimization/cplex-optimizer/">CPLEX</a>.
- * In order to run this example, it is necessary to launch the JVM with the argument {@code
- * -Djava.library.path=/path/to/the/binaries/of/CPLEX/}. Note that this project does not
- * redistribute CPLEX.
+ * Demonstrates flux balance analysis in SBSCL using OptSolvX.
+ * The LP solver backend can be selected using the system property
+ * {@code -Doptsolvx.solver=commons-math} or
+ * {@code -Doptsolvx.solver=ojalgo}.
+ * No external native LP solver installation is required.
  *
  * @author Andreas Dr&auml;ger
  * @author Shalin Shah
@@ -103,7 +102,7 @@ public class FBAExample {
           System.out.println("Objective value:\t" + solver.getObjectiveValue());
           System.out.println("Fluxes:\t" + solver.getSolution());
         } else {
-          logger.error("\nSolver returned null for " + file.getName());
+          logger.error("\nFBA failed for " + file.getName());
         }
       } catch (Exception exc) {
         logger.error("\nCannot run " + file.getName() + "\n" + exc);
