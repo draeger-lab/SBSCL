@@ -668,6 +668,7 @@
               <testInclude>*.java</testInclude>
               <testInclude>org/simulator/optsolvx/**/*.java</testInclude>
               <testInclude>org/simulator/fba/FluxBalanceAnalysisConvertToCPLEXTest.java</testInclude>
+              <testInclude>org/simulator/fba/FluxBalanceAnalysisTest.java</testInclude>
             </testIncludes>
           </configuration>
         </plugin>
