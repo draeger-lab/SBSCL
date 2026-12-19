@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -149,15 +150,15 @@ FastProcessDESystem, RichDESystem, PropertyChangeListener {
 
   /**
    * Hashes the id of all {@link Compartment}s, {@link Species}, global {@link Parameter}s, and, if
-   * necessary, {@link SpeciesReference}s in {@link RateRule}s to an value object which contains the
-   * position in the {@link #Y} vector
+   * necessary, {@link SpeciesReference}s in {@link RateRule}s or {@link EventAssignment}s to a
+   * value object which contains the position in the {@link #Y} vector
    */
   protected Map<String, Integer> symbolHash;
 
   /**
    * Hashes the id of all {@link Compartment}s, {@link Species}, global {@link Parameter}s, and, if
-   * necessary, {@link SpeciesReference}s in {@link RateRule}s to an boolean object which contains
-   * whether it is constant or not
+   * necessary, {@link SpeciesReference}s in {@link RateRule}s or {@link EventAssignment}s to a
+   * boolean object which contains whether it is constant or not
    */
   protected Map<String, Boolean> constantHash;
 
@@ -470,22 +471,35 @@ FastProcessDESystem, RichDESystem, PropertyChangeListener {
       }
     }
 
-    Map<String, Integer> speciesReferenceToRateRule = new HashMap<>();
-    int speciesReferencesInRateRules = 0;
+    Set<String> variableSpeciesReferences = new LinkedHashSet<>();
     for (int k = 0; k < model.getRuleCount(); k++) {
       Rule rule = model.getRule(k);
       if (rule.isRate()) {
         RateRule rr = (RateRule) rule;
         SpeciesReference sr = model.findSpeciesReference(rr.getVariable());
-        if ((sr != null) && !sr.isConstant()) {
-          speciesReferencesInRateRules++;
-          speciesReferenceToRateRule.put(sr.getId(), k);
+        if ((sr != null) && sr.isSetId() && !sr.isConstant()) {
+          variableSpeciesReferences.add(sr.getId());
+        }
+      }
+    }
+    if (model.getLevel() >= 3) {
+      for (int k = 0; k < model.getEventCount(); k++) {
+        Event e = model.getEvent(k);
+        if (e.isSetTrigger() && e.getTrigger().isSetMath() && e.isSetListOfEventAssignments()) {
+          for (EventAssignment ea : e.getListOfEventAssignments()) {
+            if (ea.isSetMath()) {
+              SpeciesReference sr = model.findSpeciesReference(ea.getVariable());
+              if ((sr != null) && sr.isSetId() && !sr.isConstant()) {
+                variableSpeciesReferences.add(sr.getId());
+              }
+            }
+          }
         }
       }
     }
 
     int sizeY = model.getCompartmentCount() + model.getSpeciesCount() + model.getParameterCount()
-    + speciesReferencesInRateRules;
+            + variableSpeciesReferences.size();
     Y = new double[sizeY];
     oldY = new double[sizeY];
     oldY2 = new double[sizeY];
@@ -583,9 +597,9 @@ FastProcessDESystem, RichDESystem, PropertyChangeListener {
     /*
      * Save starting values of the stoichiometries
      */
-    for (String id : speciesReferenceToRateRule.keySet()) {
+    for (String id : variableSpeciesReferences) {
       SpeciesReference sr = model.findSpeciesReference(id);
-      Y[yIndex] = sr.getStoichiometry();
+      Y[yIndex] = sr.isSetStoichiometry() ? sr.getStoichiometry() : 1d;
       symbolHash.put(id, yIndex);
       constantHash.put(id, sr.isConstant());
       symbolIdentifiers[yIndex] = id;
