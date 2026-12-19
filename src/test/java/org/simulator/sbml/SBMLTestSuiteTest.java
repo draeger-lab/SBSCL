@@ -112,8 +112,6 @@ public class SBMLTestSuiteTest {
         "01287", "01592",
         // failing due to delay in rateOf (see issue #46)
         "01400", "01401", "01403", "01406", "01409",
-        // failing due to event triggers before mentioned condition (see issue #44)
-        "01444", "01445", "01446", "01447", "01448",
         "01456",
         "01480",
         "01481", // model below sbml l3v1
@@ -123,9 +121,7 @@ public class SBMLTestSuiteTest {
         "01539",
         "01560", "01568", "01570", "01787", // models below sbml l3v2
         "01575",
-        "01583",
         "01589",
-        "01626",
         "01754",
         "01758", "01759", "01760", "01761"
     };

@@ -110,7 +110,9 @@ public class AssignmentRuleValue extends RuleValue {
     } else if (speciesReferenceID != null) {
       processAssignmentVariable(time, null);
       Double v = stoichiometricCoefHash.get(speciesReferenceID);
-      stoichiometricCoefHash.put(speciesReferenceID, value);
+      if (changeY) {
+        stoichiometricCoefHash.put(speciesReferenceID, value);
+      }
       if ((v != null) && (v != value)) {
         return true;
       }
