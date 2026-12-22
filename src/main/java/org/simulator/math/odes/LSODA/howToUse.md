@@ -1,193 +1,183 @@
-## How to Use LSODAIntegrator in SBSCL
+## How to Use `LSODAIntegrator` in SBSCL
 
-The `LSODAIntegrator` can be used similarly to other solvers in SBSCL. Below is a step-by-step guide to using it with both SBML models and directly defined ODE systems.
+`LSODAIntegrator` (KiSAO term `KISAO:0000088`) automatically switches between non-stiff (Adams) and stiff (BDF) multistep methods. It extends `AdaptiveStepsizeIntegrator` (and `AbstractDESSolver`), so it works with both SBML models via `SBMLinterpreter` and custom `FirstOrderDifferentialEquations` systems.
+
+A complete runnable example is available in `src/main/java/org/simulator/examples/LSODAExample.java`.
+
+Because `pom.xml` excludes `org/simulator/examples/**` from Maven compilation, compile and run it directly:
+
+**Linux / macOS:**
+```bash
+mvn -q compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+mkdir -p target/examples-classes
+javac -d target/examples-classes -cp "target/classes:$(cat target/cp.txt)" \
+  src/main/java/org/simulator/examples/LSODAExample.java
+java -cp "target/examples-classes:target/classes:$(cat target/cp.txt)" \
+  org.simulator.examples.LSODAExample src/test/resources/sbml/00001/00001-sbml-l3v1.xml 5.0 0.5
+```
+
+**Windows (PowerShell):**
+```powershell
+mvn -q compile dependency:build-classpath "-Dmdep.outputFile=target/cp.txt"
+$cp = "target/classes;" + (Get-Content target/cp.txt -Raw).Trim()
+New-Item -ItemType Directory -Force target/examples-classes | Out-Null
+javac -d target/examples-classes -cp $cp src/main/java/org/simulator/examples/LSODAExample.java
+java -cp "target/examples-classes;$cp" org.simulator.examples.LSODAExample src/test/resources/sbml/00001/00001-sbml-l3v1.xml 5.0 0.5
+```
+
+---
 
 ### 1. Usage with SBML Models
 
-**Example Code**:
-```
-// Parse SBML model
-Model model = (new SBMLReader()).readSBML(sbmlFile).getModel();
-SBMLInterpreter interpreter = new SBMLInterpreter(model);
+```java
+import java.io.File;
+import org.sbml.jsbml.Model;
+import org.sbml.jsbml.SBMLReader;
+import org.simulator.math.odes.LSODA.LSODAIntegrator;
+import org.simulator.math.odes.MultiTable;
+import org.simulator.sbml.SBMLinterpreter;
 
-// Initialize solver with tolerances
+// Parse SBML model
+Model model = new SBMLReader().readSBML(new File("model.xml")).getModel();
+SBMLinterpreter interpreter = new SBMLinterpreter(model);
+
+// Initialize solver with tolerances and step size
 double relTol = 1e-8;
 double absTol = 1e-10;
-AbstractDESolver solver = new LSODAIntegrator(relTol, absTol);
+LSODAIntegrator solver = new LSODAIntegrator(relTol, absTol);
+solver.setStepSize(0.1);
 
-// Define time points for simulation
-double[] timePoints = {0.1, 0.2, 0.3, 0.5};
+// Define output time points for simulation
+double[] timePoints = {0.0, 0.1, 0.2, 0.3, 0.5};
 
 // Solve the model
-Multitable solution = solver.solve(interpreter, interpreter.getInitialValues(), timePoints);
-```
-**Steps:**
-1. Parse the SBML file using `SBMLReader.readSBML()` It returns a `SBMLDocument` object.
-
-2. Retrieve the `Model` from the `SBMLDocument` using `.getModel()`.
-
-3. Initialize an `SBMLInterpreter` with the `Model`.
-
-4. Create a `LSODAIntegrator` instance with desired tolerance values. There are a couple of options to do so.
-
-    - **Default tolerances:**
-
-    ```
-    // Default Tolerances are relTol = 1e-6 for each entry and absTol is set using `absoluteToleranceAdjustmentFactor` = 1e-12, for each entry.
-    // `absolute tolerance adjustment factor` is converted into a vector of absolute tolerance values by multiplying by the initial value of all non-zero entries in 
-    // the 'state vector' (all the values that the solver is solving for). For values with an initial value of zero, the absolute tolerance adjustment factor is used 
-    // directly.
-
-    AbstractDESolver solver = new LSODAIntegrator(); // No-Argument constructor
-    ```
-
-    - **Single tolerance for all variables:**
-
-    ```
-    double relTol = 1e-8;
-    double absTol = 1e-10;
-    AbstractDESolver solver = new LSODAIntegrator(relTol, absTol);
-    ```
-    
-    - **Variable-specific tolerance:**
-
-    ```
-    double[] relTol = {1e-8, 1e-8, 1e-10};
-    double[] absTol = {1e-10, 1e-10, 1e-12};
-    AbstractDESolver solver = new LSODAIntegrator(relTol, absTol);
-    ```
-
-    - **Using setters after construction:**
-
-    ```
-    AbstractDESolver solver = new LSODAIntegrator();
-    solver.setRelTol(1e-8);
-    solver.setAbsTol(1e-10);
-    // Only single values allowed via setters.
-    ```
-
-5. Use `solve()` method to get the solution in `Multitable` format.
-
-The `solve()` method can throw exceptions, so wrap it in a `try-catch` block if needed. Also, `solve()` is overloaded, check `AbstractDESolver` documentation for more variants.
-
-### 2. Usage with Direct ODE Systems
-You can also use `LSODAIntegrator` directly with a custom `DESystem`.
-
-**Example Code:**
-```
-// Define a custom ODE system
-FirstOrderDifferentialEquations system = new FirstOrderDifferentialEquations() {
-    public int getDimension() {
-        return 1;
-    }
-
-    public void computeDerivatives(double t, double[] y, double[] yDot) throws DerivativeException {
-        yDot[0] = 2;
-    }
-};
-
-// Initialize solver
-LSODAIntegrator solver = new LSODAIntegrator(1e-8, 1e-10);
-
-// Prepare solver
-solver.prepare(system, 1, 1, 1); // The arguments are DESystem, ixpr, itask and state in order.
-
-// Solve using lsoda()
-int flag = solver.lsoda(y, tInitial, tOut);
-double[] result;
-if (flag > 0) {
-    result = solver.getResult();
+MultiTable solution = solver.solve(interpreter, interpreter.getInitialValues(), timePoints);
+if (solver.isUnstable()) {
+  throw new IllegalStateException("LSODA integration reported instability.");
 }
 ```
 
-**Steps:**
+#### Tolerance Configuration Options
 
-1. Implement a `FirstOrderDifferentialEquations` with your desired ODE.
+- **Default tolerances:**
+  ```java
+  // Uses relTol = 1e-6 and scales absTol = 1e-12 by |y0[i]| for non-zero initial states
+  // (using 1e-12 directly when y0[i] == 0).
+  LSODAIntegrator solver = new LSODAIntegrator();
+  ```
 
-2. Initialize `LSODAIntegrator` with required tolerances. You can follow any of the way listed above.
+- **Scalar tolerances for all state variables:**
+  ```java
+  LSODAIntegrator solver = new LSODAIntegrator(1e-8, 1e-10);
+  ```
 
-3. Call `prepare()`. This method is overloaded, here are the different variants.
+- **Component-specific tolerance vectors:**
+  ```java
+  double[] relTol = {1e-8, 1e-8, 1e-10};
+  double[] absTol = {1e-10, 1e-10, 1e-12};
+  LSODAIntegrator solver = new LSODAIntegrator(relTol, absTol);
+  ```
 
-    - `prepare(FirstOrderDifferentialEquations, ixpr, itask, istate)`. Default value of maxStep is 500.
+- **Using setters after construction (scalar values):**
+  ```java
+  LSODAIntegrator solver = new LSODAIntegrator();
+  solver.setRelTol(1e-8);
+  solver.setAbsTol(1e-10);
+  ```
 
-    - `prepare(FirstOrderDifferentialEquations, ixpr, itask, istate, maxStep)`
-    
-    - `prepare(FirstOrderDifferentialEquations, hmin, hmax, ixpr, itask, istate)`
+> **Note:** `solve()` is overloaded on `AbstractDESSolver` (supporting `timeStart`/`timeEnd`, explicit `timePoints`, and `PropertyChangeListener` callbacks) and throws `DerivativeException`.
 
-    - `prepare(FirstOrderDifferentialEquations, hmin, hmax, ixpr, itask, istate, maxStep)`
+---
 
-    - Here is more detail about these variables.
-        - `hmin` - minimum stepsize
-        - `hmax` - maximum stepsize
-        - `ixpr` - integer flag that controls whether to print messages. 1 means Yes and 0 means No.
-        - `itask` - integer flag that controls the behavior of the solver, specifically when to return the solution. It determines whether the solver should proceed with integration, return the solution at a specific `tout` value, or handle other specific tasks. 
+### 2. Usage with Direct ODE Systems
 
-            itask = 1: This is the normal mode. The solver proceeds with integration until it reaches the specified `tout` value. 
+You can also drive `LSODAIntegrator` directly with any Apache Commons Math `FirstOrderDifferentialEquations` implementation.
 
-            itask = 2: The solver returns the solution at the current time `t` but does not advance the time. 
+```java
+import org.apache.commons.math.ode.DerivativeException;
+import org.apache.commons.math.ode.FirstOrderDifferentialEquations;
+import org.simulator.math.odes.LSODA.LSODAIntegrator;
 
-            itask = 3: The solver returns the solution at `tout` and then stops. 
-
-            itask = 4: The solver attempts to reach `tout` but will stop if a critical point `tcrit` is encountered before `tout`. 
-            
-            itask = 5: Similar to itask=4, the solver aims to reach `tout`, but it also returns control to the user if a critical point is encountered. 
-
-        - `istate` - integer flag that controls the state of the solver and provides information about the outcome of the integration.
-
-            istate = 1: Indicates a normal start of the integration. LSODA will initialize itself and begin solving the ODEs from the initial conditions.
-
-            istate = 2: Indicates a continuation of a previous integration. LSODA will continue from the last successful step, using internal information saved from the previous call.
-
-        - `mxstep` - integer value specifying the maximum number of steps allowed while solving the integration. The default value is 500. 
-
-4. Call `lsoda()`, with the initial values and time at which integration is required, to compute the solution.
-
-5. Retrieve results using `getResult()`.
-
-**Other Ways**
-
-If you need more control over the solver's internals, you can define `LSODAContext` and `LSODAOptions` directly and then use those with `lsoda()`.
-
-```
-// Define the ODE system
+// Define a custom ODE system: dy/dt = -0.5 * y
 FirstOrderDifferentialEquations system = new FirstOrderDifferentialEquations() {
-    // Define computeDerivatives and getDimension
+  @Override
+  public int getDimension() {
+    return 1;
+  }
+
+  @Override
+  public void computeDerivatives(double t, double[] y, double[] yDot) throws DerivativeException {
+    yDot[0] = -0.5 * y[0];
+  }
 };
 
-// Tolerance Values
-double[] atol = {1e-12};
-double[] rtol = {1e-8};
+// Initialize and prepare solver
+LSODAIntegrator solver = new LSODAIntegrator(1e-8, 1e-10);
+// Arguments: system, ixpr (0=quiet, 1=verbose), itask (1=normal), istate (1=start)
+solver.prepare(system, 0, 1, 1);
 
-// LSODAOptions object
+// Integrate from t = 0.0 to t = 2.0
+double[] y = {1.0};
+double[] t = {0.0};
+double tOut = 2.0;
+
+int flag = solver.lsoda(y, t, tOut);
+if (flag == 2) {
+  double[] result = solver.getResult();
+}
+```
+
+#### `prepare(...)` Overloads & Parameters
+
+- `prepare(FirstOrderDifferentialEquations system, int ixpr, int itask, int state)` *(default `mxstep = 500`)*
+- `prepare(FirstOrderDifferentialEquations system, int ixpr, int itask, int state, int mxstep)`
+- `prepare(FirstOrderDifferentialEquations system, double hmin, double hmax, int ixpr, int itask, int state)`
+- `prepare(FirstOrderDifferentialEquations system, double hmin, double hmax, int ixpr, int itask, int state, int mxstep)`
+
+Parameter summary:
+- `hmin` / `hmax`: Minimum and maximum internal step sizes.
+- `ixpr`: Print method-switch diagnostic messages (`1` = enabled, `0` = disabled).
+- `itask`:
+    - `1`: Normal computation of output values at `tout`.
+    - `2`: Take one internal step only and return.
+    - `3`: Stop at the first internal mesh point at or beyond `tout` and return.
+    - `4`: Normal computation at `tout` without overshooting `tcrit`.
+    - `5`: Take one internal step without overshooting `tcrit`.
+- `state` (`istate`):
+    - `1`: Fresh start from initial conditions.
+    - `2`: Continuation from the previous successful call (returned by `lsoda(...)` on success).
+- `mxstep`: Maximum number of internal steps per call (default `500`).
+
+---
+
+### 3. Low-Level Configuration (`LSODAContext` & `LSODAOptions`)
+
+For fine-grained control over solver internals, configure `LSODAContext` and `LSODAOptions` directly:
+
+```java
 LSODAOptions opt = new LSODAOptions();
 opt.setIxpr(0);
 opt.setItask(1);
-opt.setAtol(atol);
-opt.setRtol(rtol);
+opt.setAtol(new double[] {1e-12});
+opt.setRtol(new double[] {1e-8});
 
-// LSODAContext object
 LSODAContext ctx = new LSODAContext();
 ctx.setNeq(system.getDimension());
 ctx.setOdeSystem(system);
 ctx.setState(1);
 
-// Initialize solver
 LSODAIntegrator solver = new LSODAIntegrator();
-
-// Prepare solver
 solver.lsodaPrepare(ctx, opt);
 
-// Solve 
-int flag = solver.lsoda(ctx, y, tInitial, tOut);
-double[] result;
-if(flag > 0) {
-    result = solver.getResult();
+int flag = solver.lsoda(ctx, y, t, tOut);
+if (flag == 2) {
+  double[] result = solver.getResult();
 }
 ```
 
-### Others
-You can further access and modify internals anytime using these methods:
-```
+You can also inspect internal solver state at any time via:
+
+```java
 LSODAContext context = solver.getContext();
 LSODAOptions options = context.getOpt();
 LSODACommon common = context.getCommon();
@@ -195,8 +185,6 @@ LSODACommon common = context.getCommon();
 This is especially useful for debugging or research purposes where inspecting or adjusting the internals is required.
 
 ### Notes
-- `LSODAIntegrator` extends `AbstractDESolver`, so it fits seamlessly into the SBSCL framework.
-
+- `LSODAIntegrator` extends `AdaptiveStepsizeIntegrator` (and `AbstractDESSolver`), so it fits seamlessly into the SBSCL framework.
 - Supports both SBML-based biological systems and custom ODEs.
-
 - Offers flexible tolerance and configuration options.
